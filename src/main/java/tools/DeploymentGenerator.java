@@ -16,7 +16,7 @@ public class DeploymentGenerator {
     private static final int NODE_PORT = 8080; // porta interna di ogni nodo (serve per la comunicazione tra nodi)
     private static final int FIRST_HOST_PORT = 9000; // porta esterna del primo nodo (serve per usare l'app da un host)
     private static final String IMAGE_NAME = "ser-node"; // nome dell'immagine docker associato a tutti i container docker dei nodi
-    private static final double BASE_MARGIN = 0.1; // le basi dei veicoli distano tra loro di almeno il 10% della dimensione della zona
+    private static final double BASE_MARGIN = 0.1; // le basi dei veicoli distano dai bordi della zona di almeno il 10% della dimensione della zona
     private record MapBounds(double latMin, double latMax, double lonMin, double lonMax) {} // limiti della mappa
     private record City(MapBounds bounds, int rows, int cols, Map<String, Map<VehicleCategory, Integer>> fleet) {} // rappresenta una citta
 
@@ -31,7 +31,7 @@ public class DeploymentGenerator {
         System.out.println("Generated docker-compose.yml, vehicles.json and grid.json for " + args[0] + ": " + city.rows + " rows x " + city.cols + " columns = " + (city.rows * city.cols) + " zones");
     }
 
-    // legge dal file delle città le coordinate della mappa della città indicata
+    // legge dal file delle città le info della città indicata
     private static City readCity(String cityName) throws IOException {
         JsonObject cities = new JsonObject(Files.readString(CITIES_FILE));
         JsonObject city = cities.getJsonObject(cityName);
@@ -123,7 +123,7 @@ public class DeploymentGenerator {
 
     // genera la sezione dei veicoli di una zona:
     private static String zoneVehicles(int row, int col, City city) {
-        MapBounds map = city.bounds();
+        MapBounds map = city.bounds;
         double cellHeight = (map.latMax() - map.latMin()) / city.rows; // altezza della cella
         double cellWidth = (map.lonMax() - map.lonMin()) / city.cols; // larghezza della cella
         double zoneLatMin = map.latMin() + row * cellHeight; // latitudine minima
@@ -132,7 +132,7 @@ public class DeploymentGenerator {
         Random random = new Random(31L * row + col); // viene utilizzate come valore diverso (randomico) per calcolare la posizione base di ogni categoria di veicoli (ma deterministico: è sempre quello ogni volta che si avvia il programma)
         List<String> categories = new ArrayList<>();
         for (VehicleCategory category : VehicleCategory.values()) { // per ogni categoria di veicolo
-            int count = city.fleet().get(zoneId).getOrDefault(category, 0); // recupera il numero di veicoli della categoria
+            int count = city.fleet.get(zoneId).getOrDefault(category, 0); // recupera il numero di veicoli della categoria
             if (count == 0) {
                 continue;
             }

@@ -8,10 +8,12 @@ import domain.triage.common.Answer;
 import domain.triage.common.TriageResult;
 import domain.vehicle.VehicleCategory;
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
 
-//unit tests
-class AssaultTriageTest {
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+// unit tests
+public class AssaultTriageTest {
 
     private static void assertCategory(TriageResult result, VehicleCategory category, int expectedQuantity) {
         long actual = result.vehiclesNeeded().stream()

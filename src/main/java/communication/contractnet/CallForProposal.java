@@ -1,9 +1,9 @@
 package communication.contractnet;
 
+import domain.common.Position;
 import domain.emergency.EmergencyId;
 import domain.vehicle.VehicleCategory;
 import domain.zone.ZoneId;
-import domain.common.Position;
 import io.vertx.core.json.JsonObject;
 
 // initiator -> tutti i contractor (vicini): richiesta di un veicolo per un emergenza

@@ -6,6 +6,7 @@ import domain.vehicle.VehicleId;
 import domain.zone.ZoneId;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+
 import java.util.ArrayList;
 import java.util.List;
 

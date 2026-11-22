@@ -7,10 +7,12 @@ import domain.triage.roadobstruction.ObstacleType;
 import domain.triage.roadobstruction.RoadObstructionTriage;
 import domain.vehicle.VehicleCategory;
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
 
-//unit tests
-class RoadObstructionTriageTest {
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// unit tests
+public class RoadObstructionTriageTest {
 
     @Test
     void injuriesYes_animal_isHighSeverity_usesFireService() {

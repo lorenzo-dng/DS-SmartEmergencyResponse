@@ -2,14 +2,14 @@ package node.zone;
 
 import domain.common.Position;
 import domain.emergency.*;
+import domain.utils.BipartiteMatching;
+import domain.utils.GeoUtils;
+import domain.vehicle.Vehicle;
+import domain.vehicle.VehicleCategory;
+import domain.vehicle.VehicleId;
+import domain.vehicle.VehicleStatus;
 import domain.zone.Zone;
 import domain.zone.ZoneId;
-import domain.vehicle.Vehicle;
-import domain.vehicle.VehicleId;
-import domain.vehicle.VehicleCategory;
-import domain.vehicle.VehicleStatus;
-import domain.utils.GeoUtils;
-import domain.utils.BipartiteMatching;
 import node.persistence.*;
 
 import java.sql.Connection;
@@ -20,41 +20,33 @@ import java.util.function.Function;
 // stato della zona
 public class ZoneState {
 
-    public static final double TOO_FAR_THRESHOLD_MIN = 10.0;
     private static final double REASSIGNMENT_MARGIN_MINUTES = 3.0;
-    private static final double BATTERY_EPSILON = 1e-9;
-    private static final double ID_EPSILON = 1e-15;
-    private static final double INFEASIBLE_COST = 1_000_000.0; // Double.MAX_VALUE è rischioso con l'algoritmo ungherese
     private final Map<VehicleId, Vehicle> vehicles;
     private final Map<EmergencyId, Emergency> emergencies;
-    private final Map<PendingReservationKey, List<VehicleId>> pendingReservations;
-    private final Map<PendingReservationKey, List<VehicleId>> vehicleBackupReservations;
-    private final Set<PendingReservationKey> vehicleBackupAwaitingPhase3; // emergenze (e categorie) i cui veicoli di backup aspettano l'esito della fase 3
+    private final Map<RequirementKey, List<VehicleId>> vehicleBackupReservations;
+    private final Set<RequirementKey> vehicleBackupAwaitingPhase3; // emergenze (e categorie) i cui veicoli di backup aspettano l'esito della fase 3
     private final Map<EmergencyId, Map<VehicleId, BorrowedVehicleInfo>> borrowedVehicles; // veicoli ricevuti in prestito, raggruppati per emergenza
-    private final Map<PendingReservationKey, Position> pendingEmergencyPositions;
     private final Map<VehicleId, ActiveLoan> activeLoans;
-    private final Map<PendingReservationKey, List<VehicleId>> vehiclesOnScene; // veicoli della categoria già arrivati sull'emergenza
+    private final Map<RequirementKey, List<VehicleId>> vehiclesOnScene; // veicoli della categoria già arrivati sull'emergenza
     private final Zone zone;
     private final SqliteDatabase database;
     private final LoanRepository loanRepository;
     private final VehicleRepository vehicleRepository;
     private final EmergencyRepository emergencyRepository;
     /*
-    utilizzato dal contractor: chiave per distinguere le richieste di veicoli su una stessa emergenza (un'emergenza può richiedere diverse categorie di veicoli)
-    id emergenza + categoria perche solo uno dei due non basta per tenere traccia dei veicoli richiesti per una stessa emergenza: infatti, ogni richiesta di categoria veicoli viene espressa attraverso una richiesta diversa, dopo la quale il contractor mette in pending alcuni veicoli.
+    chiave per distinguere le richieste di veicoli su una stessa emergenza (un'emergenza può richiedere diverse categorie di veicoli)
+    id emergenza + categoria perche solo uno dei due non basta per tenere traccia dei veicoli richiesti per una stessa emergenza
         - senza id emergenza, una seconda richiesta della stessa categoria di veicoli ma per un'emergenza separata, sovrascriverebbe, nella lista di veicoli pending, quelli dell'emergenza precedente
         - senza categoria, una seconda richiesta di una categoria diversa di veicoli della stessa emergenza, sovrascriverebbe, nella lista di veicoli pending, quelli della categoria precedente
     */
-    private record PendingReservationKey(EmergencyId emergencyId, VehicleCategory category) {}
+    private record RequirementKey(EmergencyId emergencyId, VehicleCategory category) {}
 
     public ZoneState(Zone zone, SqliteDatabase database, LoanRepository loanRepository, VehicleRepository vehicleRepository, EmergencyRepository emergencyRepository) {
         this.vehicles = new HashMap<>();
         this.emergencies = new HashMap<>();
-        this.pendingReservations = new HashMap<>();
         this.vehicleBackupReservations = new HashMap<>();
         this.vehicleBackupAwaitingPhase3 = new HashSet<>();
         this.borrowedVehicles = new HashMap<>();
-        this.pendingEmergencyPositions = new HashMap<>();
         this.activeLoans = new HashMap<>();
         this.vehiclesOnScene = new HashMap<>();
         this.zone = zone;
@@ -211,7 +203,7 @@ public class ZoneState {
     // recupera i veicoli già arrivati sull'emergenza, per categoria
     private Map<VehicleCategory, List<VehicleId>> arrivalsOf(EmergencyId emergencyId) {
         Map<VehicleCategory, List<VehicleId>> arrivals = new HashMap<>();
-        for (Map.Entry<PendingReservationKey, List<VehicleId>> entry : vehiclesOnScene.entrySet()) {
+        for (Map.Entry<RequirementKey, List<VehicleId>> entry : vehiclesOnScene.entrySet()) {
             if (entry.getKey().emergencyId().equals(emergencyId)) {
                 arrivals.put(entry.getKey().category(), new ArrayList<>(entry.getValue()));
             }
@@ -238,7 +230,7 @@ public class ZoneState {
                 borrowedVehicles.put(emergency.getId(), new HashMap<>(snapshot.borrowedVehicles()));
             }
             for (Map.Entry<VehicleCategory, List<VehicleId>> arrival : snapshot.arrivals().entrySet()) {
-                vehiclesOnScene.put(new PendingReservationKey(emergency.getId(), arrival.getKey()), new ArrayList<>(arrival.getValue())); // registra i veicoli arrivati sull'emergenza
+                vehiclesOnScene.put(new RequirementKey(emergency.getId(), arrival.getKey()), new ArrayList<>(arrival.getValue())); // registra i veicoli arrivati sull'emergenza
             }
         }
     }
@@ -254,7 +246,7 @@ public class ZoneState {
             reassignEnRouteVehicles(category); // fase 2
             releaseSurplusBackup(emergency, category); // libera i veicoli di backup in eccesso rispetto agli slot ancora scoperti (non è possibile avere solo resolvePendingBackups, alla fine della fase 3, perchè altrimenti i veicoli di backup resterebbero non utilizzabili fino al completamento della fase 3)
             if (missingCount(emergency, category) > 0) { // se mancano ancora veicoli di quella categoria, i suoi veicoli di backup aspettano l'esito della fase 3
-                vehicleBackupAwaitingPhase3.add(new PendingReservationKey(emergency.getId(), category)); // aggiunge id emergenza + categoria veicolo alla mappa di veicoli di backup che aspettano la fase 3
+                vehicleBackupAwaitingPhase3.add(new RequirementKey(emergency.getId(), category)); // aggiunge id emergenza + categoria veicolo alla mappa di veicoli di backup che aspettano la fase 3
                 stillUncovered.add(category);
             }
             resolvePendingBackups(category); // attiva i veicoli di backup per le altre emergenze aperte
@@ -269,15 +261,15 @@ public class ZoneState {
         List<Vehicle> availableVehicles = getAvailableVehicles(category); // recupera la lista dei veicoli disponibili della categoria indicata
         List<Emergency> slots = getUncoveredSlots(category); // recupera gli slot ancora da coprire della categoria indicata
         if (!availableVehicles.isEmpty() && !slots.isEmpty()) { // se c'è almeno un veicolo disponibile e se almeno un'emergenza aperta richiede veicoli di questa categoria (controllo utile nel caso la fase 1 venga triggerata da un veicolo tornato disponibile)
-            double[][] costMatrix = buildCostMatrix(availableVehicles, slots, category); // costruisce una matrice dei costi associando ogni veicolo disponibile a ogni slot dell'emergenza
+            double[][] costMatrix = AssignmentCosts.buildAssignmentMatrix(availableVehicles, slots, category); // costruisce una matrice dei costi associando ogni veicolo disponibile a ogni slot dell'emergenza
             int[] assignment = BipartiteMatching.solve(costMatrix); // applica l'algoritmo ungherese di minimizzazione pesata per gravita
             for (int i = 0; i < assignment.length; i++) { // scorre tutto l'array
-                if (assignment[i] != -1 && costMatrix[i][assignment[i]] < INFEASIBLE_COST) { // se il veicolo i è stato assegnato a uno slot, e quello slot ha un costo accettabile
+                if (assignment[i] != -1 && AssignmentCosts.isFeasible(costMatrix[i][assignment[i]])) { // se il veicolo i è stato assegnato a uno slot, e quello slot ha un costo accettabile
                     Vehicle vehicle = availableVehicles.get(i); // recupera il veicolo corrispondente alla riga i dalla matrice dei costi
                     Emergency emergency = slots.get(assignment[i]); // recupera lo slot (sarebbe il riferimento all'emergenza stessa) corrispondente al veicolo assegnato
                     double distanceKm = GeoUtils.haversine(vehicle.getPosition(), emergency.getPosition());
                     double arrivalMinutes = GeoUtils.estimatedArrivalMinutes(distanceKm, category);
-                    if (isTooFar(emergency, arrivalMinutes)) { // se il veicolo è troppo lontano per un'emergenza high, viene tenuto come piano B, e si tenta prima la fase 3
+                    if (AssignmentCosts.isTooFar(emergency, arrivalMinutes)) { // se il veicolo è troppo lontano per un'emergenza high, viene tenuto come piano B, e si tenta prima la fase 3
                         holdAsBackup(vehicle, emergency, category);
                     } else {
                         assignVehicle(vehicle, emergency);
@@ -299,14 +291,9 @@ public class ZoneState {
         return slots;
     }
 
-    // vero se l'emergenza è ad alta gravità e il veicolo la raggiungerebbe oltre la soglia di distanza (in minuti di viaggio)
-    private boolean isTooFar(Emergency emergency, double arrivalMinutes) {
-        return emergency.getEffectiveSeverity() == Severity.HIGH && arrivalMinutes > TOO_FAR_THRESHOLD_MIN;
-    }
-
     // tiene il veicolo di backup per l'emergenza, ma solo se esiste ancora uno slot scoperto senza backup (altrimenti il veicolo resta disponibile)
     private void holdAsBackup(Vehicle vehicle, Emergency emergency, VehicleCategory category) {
-        PendingReservationKey key = new PendingReservationKey(emergency.getId(), category);
+        RequirementKey key = new RequirementKey(emergency.getId(), category);
         if (vehicleBackupReservations.getOrDefault(key, List.of()).size() < missingCount(emergency, category)) { // se esiste ancora uno slot scoperto senza backup
             vehicle.setStatus(VehicleStatus.RESERVED);
             // ricordando che a una stessa emergenza possono essere associati piu veicoli di una stessa categoria: crea la coppia (chiave - lista) se non esiste gia, altrimenti se la chiave esiste gia, restituisce la lista. Successivamente aggiunge il veicolo
@@ -318,7 +305,7 @@ public class ZoneState {
     private void assignVehicle(Vehicle vehicle, Emergency emergency) {
         vehicle.setStatus(VehicleStatus.EN_ROUTE);
         vehicle.setDestination(emergency.getPosition());
-        emergency.addAssignedVehicle(vehicle.getId());
+        emergency.addAssignedVehicle(VehicleAssignment.of(vehicle));
         saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), emergency.getPosition(), vehicle.getBatteryLevel(), null, null, null, emergency);
     }
 
@@ -346,7 +333,7 @@ public class ZoneState {
 
     // calcola quanti veicoli di una categoria mancano ancora all'emergenza
     public int missingCount(Emergency emergency, VehicleCategory category) {
-        return requiredQuantityFor(emergency, category) - countAssignedVehiclesOfCategory(emergency, category) - emergency.getCompletedCount(category);
+        return requiredQuantityFor(emergency, category) - emergency.getAssignedCount(category) - emergency.getCompletedCount(category);
     }
 
     // calcola quanti veicoli della categoria sono ancora necessari per l'emergenza
@@ -359,49 +346,12 @@ public class ZoneState {
         return 0; // altrimenti ritorna 0
     }
 
-    // conta quanti veicoli di una categoria sono stati assegnati a un'emergenza
-    private int countAssignedVehiclesOfCategory(Emergency emergency, VehicleCategory category) {
-        int count = 0;
-        for (VehicleId id : emergency.getAssignedVehicles()) {
-            VehicleCategory vehicleCategory = vehicles.containsKey(id) ? getVehicle(id).getCategory() : Optional.ofNullable(borrowedInfo(id, emergency.getId())).map(BorrowedVehicleInfo::category).orElse(null);
-            if (vehicleCategory == category) {
-                count++;
-            }
-        }
-        return count;
-    }
-
     public Vehicle getVehicle(VehicleId id) {
         Vehicle vehicle = vehicles.get(id);
         if (vehicle == null) {
             throw new IllegalArgumentException("Vehicle not found in this zone: " + id);
         }
         return vehicle;
-    }
-
-    // costruisce la matrice dei costi (viene costruita una matrice per categoria di veicoli richiesta)
-    private double[][] buildCostMatrix(List<Vehicle> vehicles, List<Emergency> slots, VehicleCategory category) {
-        double[][] matrix = new double[vehicles.size()][slots.size()]; // crea una matrice con una riga per ogni veicolo e una colonna per ogni slot
-        for (int i = 0; i < vehicles.size(); i++) { // per ogni riga della matrice
-            for (int j = 0; j < slots.size(); j++) { // per ogni colonna
-                matrix[i][j] = computeCost(vehicles.get(i), slots.get(j), category); // calcola quanto costa assegnare il veicolo i allo slot j e salva questo costo nella matrice
-            }
-        }
-        return matrix; // restituisce la matrice calcolata
-    }
-
-    // calcola il costo di assegnare un veicolo a un'emergenza
-    private double computeCost(Vehicle vehicle, Emergency emergency, VehicleCategory category) {
-        double distanceKm = GeoUtils.haversine(vehicle.getPosition(), emergency.getPosition()); // calcola la distanza tra la posizione del veicolo e la posizione dell'emergenza
-        if (vehicle.getBatteryLevel() < GeoUtils.estimatedBatteryConsumptionPercent(distanceKm, category)) {
-            return INFEASIBLE_COST; // batteria insufficiente per raggiungere l'emergenza (sola andata)
-        }
-        double arrivalMinutes = GeoUtils.estimatedArrivalMinutes(distanceKm, category); // calcola il tempo stimato di arrivo in minuti
-        double baseCost = arrivalMinutes / emergency.getEffectiveSeverity().getWeight(); // calcola il costo dell'assegnazione
-        // tie-breaker
-        double batteryTerm = vehicle.getBatteryLevel() * BATTERY_EPSILON; // recupera il valore di batteria trasformandolo in una quantità piccolissima (necessario per evitare un numero troppo grande, che avrebbe molta influenza nel calcolo finale)
-        double idTerm = vehicle.getId().value().hashCode() * ID_EPSILON; // recupera il valore (numerico) dell'id trasformandolo in una quantità piccolissima (necessario per evitare un numero troppo grande, che avrebbe molta influenza nel calcolo finale)
-        return baseCost - batteryTerm - idTerm; // calcola il costo finale
     }
 
     // salva il checkpoint di un veicolo e lo stato delle emergenze coinvolte quando un veicolo locale cambia assegnazione (necessario per evitare info incoerenti tra veicoli ed emergenze in caso di crash)
@@ -425,22 +375,31 @@ public class ZoneState {
         if (!slots.isEmpty()) { // se esiste almeno un'emergenza che richiede veicoli di questa categoria (controllo utile nel caso la fase 1 venga triggerata da un veicolo tornato disponibile)
             List<Vehicle> candidates = getReassignableVehicles(category); // recupera i veicoli EN_ROUTE candidati alla riassegnazione
             if (!candidates.isEmpty()) { // se esiste almeno un veicolo candidato alla riassegnazione
-                List<Emergency> assignedEmergencies = candidates.stream().map(vehicle -> findAssignedEmergency(vehicle.getId()).orElseThrow(() -> new IllegalStateException("No emergency found assigned to EN_ROUTE vehicle: " + vehicle.getId().value()))).toList(); // lista di emergenze a cui i veicoli candidati appartengono
-                double[][] costMatrix = buildReassignmentCostMatrix(candidates, assignedEmergencies, slots, category); // costruisce la matrice dei costi di riassegnazione
-                int[] assignment = BipartiteMatching.solve(costMatrix); // applica l'algoritmo ungherese
-                for (int i = 0; i < assignment.length; i++) { // per ogni slot della matrice
-                    if (assignment[i] != -1 && costMatrix[i][assignment[i]] < INFEASIBLE_COST) { // se il veicolo i è stato assegnato a uno slot, e quello slot ha un costo accettabile
-                        Vehicle vehicle = candidates.get(i); // recupera il veicolo dalla lista dei candidati
-                        Emergency previousEmergency = assignedEmergencies.get(i); // trova l'emergenza a cui il veicolo era precedentemente assegnato
-                        Emergency newEmergency = slots.get(assignment[i]); // recupera l'emergenza da coprire
-                        previousEmergency.removeAssignedVehicle(vehicle.getId()); // rimuove il veicolo dalla precedente emergenza (che torna nel pool)
-                        vehicle.setDestination(newEmergency.getPosition()); // imposta la posizione della nuova emergenza come nuova destinazione
-                        newEmergency.addAssignedVehicle(vehicle.getId()); // assegna il veicolo alla nuova emergenza
-                        saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), newEmergency.getPosition(), vehicle.getBatteryLevel(), null, null, null, previousEmergency, newEmergency); // salva il checkpoint del veicolo e l'emergenza, così da ripristinarli in caso di crash
+                List<Emergency> currentEmergencies = currentEmergenciesOf(candidates); // lista di emergenze a cui i veicoli candidati appartengono
+                double[][] costMatrix = AssignmentCosts.buildReassignmentMatrix(candidates, currentEmergencies, slots, category); // costruisce la matrice dei costi di riassegnazione
+                int[] slotOfVehicle = BipartiteMatching.solve(costMatrix); // applica l'algoritmo ungherese
+                for (int i = 0; i < slotOfVehicle.length; i++) { // per ogni slot della matrice
+                    if (slotOfVehicle[i] != -1 && AssignmentCosts.isFeasible(costMatrix[i][slotOfVehicle[i]])) {// se il veicolo i è stato assegnato a uno slot, e quello slot ha un costo accettabile
+                        divertVehicle(candidates.get(i), currentEmergencies.get(i), slots.get(slotOfVehicle[i])); // dirotta il veicolo
                     }
                 }
             }
         }
+    }
+
+    // restituisce la lista di emergenze a cui i veicoli candidati appartengono
+    private List<Emergency> currentEmergenciesOf(List<Vehicle> vehicles) {
+        return vehicles.stream()
+                .map(vehicle -> findAssignedEmergency(vehicle.getId()).orElseThrow(() -> new IllegalStateException("No emergency found assigned to EN_ROUTE vehicle: " + vehicle.getId().value())))
+                .toList();
+    }
+
+    // dirotta il veicolo dall'emergenza precedente (che torna nel pool) verso quella nuova
+    private void divertVehicle(Vehicle vehicle, Emergency previousEmergency, Emergency newEmergency) {
+        previousEmergency.removeAssignedVehicle(vehicle.getId()); // rimuove il veicolo dalla precedente emergenza (che torna nel pool)
+        vehicle.setDestination(newEmergency.getPosition()); // imposta la posizione della nuova emergenza come nuova destinazione
+        newEmergency.addAssignedVehicle(VehicleAssignment.of(vehicle)); // assegna il veicolo alla nuova emergenza
+        saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), newEmergency.getPosition(), vehicle.getBatteryLevel(), null, null, null, previousEmergency, newEmergency); // salva il checkpoint del veicolo e l'emergenza, così da ripristinarli in caso di crash
     }
 
     // recupera i veicoli EN_ROUTE della categoria che possono essere dirottati verso un'altra emergenza
@@ -461,49 +420,18 @@ public class ZoneState {
     // trova l'emergenza attuale del veicolo
     public Optional<Emergency> findAssignedEmergency(VehicleId vehicleId) {
         for (Emergency emergency : emergencies.values()) { // scorre tutte le emergenze
-            if (emergency.getAssignedVehicles().contains(vehicleId)) { // se il veicolo è assegnato all'emergenza, restituisce l'emergenza
+            if (emergency.hasAssignedVehicle(vehicleId)) { // se il veicolo è assegnato all'emergenza, restituisce l'emergenza
                 return Optional.of(emergency);
             }
         }
         return Optional.empty();
     }
 
-    // costruisce la matrice dei costi di riassegnazione tra candidati EN_ROUTE e slot delle emergenze scoperte (viene costruita una matrice per categoria di veicoli richiesta)
-    private double[][] buildReassignmentCostMatrix(List<Vehicle> candidates, List<Emergency> origins, List<Emergency> slots, VehicleCategory category) {
-        double[][] matrix = new double[candidates.size()][slots.size()];
-        for (int i = 0; i < candidates.size(); i++) {
-            for (int j = 0; j < slots.size(); j++) {
-                matrix[i][j] = computeReassignmentCost(candidates.get(i), origins.get(i), slots.get(j), category);
-            }
-        }
-        return matrix;
-    }
-
-    // calcola il costo di riassegnare un veicolo EN_ROUTE da un'emergenza di origine a una scoperta
-    private double computeReassignmentCost(Vehicle vehicle, Emergency currentEmergency, Emergency newEmergency, VehicleCategory category) {
-        if (currentEmergency.getEffectiveSeverity().getWeight() >= newEmergency.getEffectiveSeverity().getWeight()) { // se l'emergenza attuale del veicolo non ha gravità inferiore
-            return INFEASIBLE_COST;
-        }
-        double distanceKm = GeoUtils.haversine(vehicle.getPosition(), newEmergency.getPosition()); // recupera la distanza dalla posizione attuale del veicolo alla nuova emergenza
-        if (vehicle.getBatteryLevel() < GeoUtils.estimatedBatteryConsumptionPercent(distanceKm, category)) { // se la batteria del veicolo è insufficiente per raggiungere la nuova emergenza
-            return INFEASIBLE_COST;
-        }
-        double arrivalMinutes = GeoUtils.estimatedArrivalMinutes(distanceKm, category); // recupera il tempo stimato di arrivo in minuti
-        if (newEmergency.getEffectiveSeverity() == Severity.HIGH && arrivalMinutes > TOO_FAR_THRESHOLD_MIN) { // dirottamento verso HIGH consentito solo entro la soglia di 10 min
-            return INFEASIBLE_COST;
-        }
-        double baseCost = arrivalMinutes / newEmergency.getEffectiveSeverity().getWeight(); // recupera il costo dell'assegnazione
-        // tie-breaker
-        double batteryTerm = vehicle.getBatteryLevel() * BATTERY_EPSILON; // recupera il valore di batteria trasformandolo in una quantità piccolissima (necessario per evitare un numero troppo grande, che avrebbe molta influenza nel calcolo finale)
-        double idTerm = vehicle.getId().value().hashCode() * ID_EPSILON; // recupera il valore (numerico) dell'id trasformandolo in una quantità piccolissima (necessario per evitare un numero troppo grande, che avrebbe molta influenza nel calcolo finale)
-        return baseCost - batteryTerm - idTerm; // calcola il costo finale
-    }
-
     // veicoli di backup
 
     // rilascia i veicoli di backup in eccesso: ne restano al massimo quanti sono gli slot ancora scoperti, e vengono tenuti i più vicini all'emergenza
     private void releaseSurplusBackup(Emergency emergency, VehicleCategory category) {
-        PendingReservationKey key = new PendingReservationKey(emergency.getId(), category);
+        RequirementKey key = new RequirementKey(emergency.getId(), category);
         List<VehicleId> backup = vehicleBackupReservations.get(key);
         if (backup != null) { // se ci sono veicoli di backup
             int missing = Math.max(0, missingCount(emergency, category)); // slot ancora scoperti
@@ -523,8 +451,8 @@ public class ZoneState {
 
     // per le emergenze la cui fase 3 non è in corso la scelta si ferma alla fase 2, quindi i veicoli di backup di quella categoria vengono attivati
     private void resolvePendingBackups(VehicleCategory category) {
-        List<PendingReservationKey> vehicleBackupsReservationsKeys = new ArrayList<>(vehicleBackupReservations.keySet()); // recupera la chiave (coppia: id emergenza - categoria veicolo) dalla mappa dei veicoli di backup
-        for (PendingReservationKey key : vehicleBackupsReservationsKeys) { // per ogni chiave
+        List<RequirementKey> vehicleBackupsReservationsKeys = new ArrayList<>(vehicleBackupReservations.keySet()); // recupera la chiave (coppia: id emergenza - categoria veicolo) dalla mappa dei veicoli di backup
+        for (RequirementKey key : vehicleBackupsReservationsKeys) { // per ogni chiave
             if (key.category() != category || vehicleBackupAwaitingPhase3.contains(key)) { // se la categoria del veicolo è diversa da quella richiesta oppure si tratta di un'emergenza per cui è prevista la fase 3
                 continue; // passa al prossimo elemento
             }
@@ -539,7 +467,7 @@ public class ZoneState {
     }
 
     // attiva i veicoli di backup di un'emergenza e categoria
-    private void activateBackup(Emergency emergency, PendingReservationKey key) {
+    private void activateBackup(Emergency emergency, RequirementKey key) {
         releaseSurplusBackup(emergency, key.category()); // rilascia i veicoli di backup in eccesso per l'emergenza
         List<VehicleId> backup = vehicleBackupReservations.remove(key); // prende tutti i veicoli di backup rimasti
         if (backup != null) { // se ce ne sono
@@ -547,7 +475,7 @@ public class ZoneState {
                 Vehicle vehicle = getVehicle(vehicleId);
                 vehicle.setStatus(VehicleStatus.EN_ROUTE);
                 vehicle.setDestination(emergency.getPosition());
-                emergency.addAssignedVehicle(vehicle.getId());
+                emergency.addAssignedVehicle(VehicleAssignment.of(vehicle));
                 saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), emergency.getPosition(), vehicle.getBatteryLevel(), null, null, null, emergency); // salva il checkpoint del veicolo e l'emergenza, così da ripristinarli in caso di crash
             }
         }
@@ -585,35 +513,12 @@ public class ZoneState {
 
     // gestisce i veicoli di backup al termine della fase 3: rilascia quelli in eccesso e attiva quelli che servono ancora
     public void resolveVehicleBackup(EmergencyId emergencyId, VehicleCategory category) {
-        PendingReservationKey key = new PendingReservationKey(emergencyId, category);
+        RequirementKey key = new RequirementKey(emergencyId, category);
         vehicleBackupAwaitingPhase3.remove(key); // la fase 3 è conclusa
         if (vehicleBackupReservations.containsKey(key)) { // se esiste almeno un veicolo di backup di quella categoria
             Emergency emergency = getEmergency(emergencyId).orElseThrow(() -> new IllegalArgumentException("Emergency not found in this zone: " + emergencyId));
             activateBackup(emergency, key);
         }
-    }
-
-    // prenotazioni cross-zona
-
-    // registra quale veicolo è stato riservato per quale emergenza cross-zona e per quale categoria
-    public void addPendingReservation(EmergencyId emergencyId, VehicleCategory category, List<VehicleId> vehicleIds) {
-        pendingReservations.put(new PendingReservationKey(emergencyId, category), vehicleIds);
-    }
-
-    // rimuove il veicolo registrato e lo restituisce come risultato
-    public Optional<List<VehicleId>> removePendingReservation(EmergencyId emergencyId, VehicleCategory category) {
-        List<VehicleId> vehicleIds = pendingReservations.remove(new PendingReservationKey(emergencyId, category));
-        return Optional.ofNullable(vehicleIds);
-    }
-
-    // salva la posizione dell'emergenza ricevuta dalla CallForProposal, in modo che il contractor possa assegnarla al momento della ricezione di un messaggio ContractResolution
-    public void storeEmergencyPosition(EmergencyId emergencyId, VehicleCategory category, Position position) {
-        pendingEmergencyPositions.put(new PendingReservationKey(emergencyId, category), position);
-    }
-
-    // rimuove l'informazione della posizione una volta che ContractResolution è stata conclusa, così da non lasciare dati inutili in memoria
-    public Optional<Position> removeEmergencyPosition(EmergencyId emergencyId, VehicleCategory category) {
-        return Optional.ofNullable(pendingEmergencyPositions.remove(new PendingReservationKey(emergencyId, category)));
     }
 
     // prestiti attivi (handoff)
@@ -634,7 +539,7 @@ public class ZoneState {
         if (loan == null) {
             throw new IllegalStateException("No active loan found to persist for vehicle: " + vehicleId.value());
         }
-        loanRepository.save(vehicleId, loan.emergencyId(), loan.requesterZoneId(), loan.category()); // salva nel db (non può essere fatto insieme ad addActiveLoan perchè viene utilizzato per inviare le notifiche di completamento all'initiator. Se venisse fatto in addActiveLoan, allora le notifiche arriverebbero anche quando il veicolo è ancora ON_ROUTE)
+        loanRepository.save(vehicleId, loan.emergencyId(), loan.requesterZoneId(), loan.category()); // salva nel db (non può essere fatto insieme ad addActiveLoan perchè viene utilizzato per inviare le notifiche di completamento all'initiator. Se venisse fatto in addActiveLoan, allora le notifiche arriverebbero anche quando il veicolo è ancora EN_ROUTE)
     }
 
     // rimuove dal db un prestito lasciato in sospeso dopo l'intervento del veicolo sull'emergenza, una volta ricevuto l'ack dell'initiator
@@ -671,7 +576,7 @@ public class ZoneState {
         if (missingCount(emergency, category) > 0) { // se il veicolo non è tra i prestati (non atteso) ma mancano ancora veicoli di quella categoria
             addBorrowedVehicle(vehicleId, emergency.getId(), category, contractorZoneId); // aggiunge il veicolo tra quelli presi in prestito
             updateBorrowed(emergency.getId(), vehicleId, BorrowedVehicleInfo::withConfirmationAcked); // aggiorna l'informazione del veicolo con l'ack della conferma del veicolo da parte del contractor
-            emergency.addAssignedVehicle(vehicleId); // aggiunge il veicolo tra quelli assegnati all'emergenza
+            emergency.addAssignedVehicle(new VehicleAssignment(vehicleId, category)); // aggiunge il veicolo tra quelli assegnati all'emergenza
             return ArrivalOutcome.ADMITTED;
         }
         // altrimenti
@@ -680,10 +585,10 @@ public class ZoneState {
 
     // registra l'arrivo di un veicolo su un'emergenza
     public List<VehicleId> registerArrivalOnScene(EmergencyId emergencyId, VehicleCategory category, VehicleId vehicleId) {
-        List<VehicleId> arrived = vehiclesOnScene.computeIfAbsent(new PendingReservationKey(emergencyId, category), k -> new ArrayList<>());
-        if (!arrived.contains(vehicleId)) { // evita di contare due volte un arrivo duplicato, rimandato dopo un crash del contractor
-            arrived.add(vehicleId);
-            saveEmergency(emergencies.get(emergencyId)); // salva l'emergenza con l'info dei veicoli arrivati
+        List<VehicleId> arrived = vehiclesOnScene.computeIfAbsent(new RequirementKey(emergencyId, category), k -> new ArrayList<>()); // inserisce in arrived tutti i veicoli, arrivati sull'emergenza, associati a quella chiave
+        if (!arrived.contains(vehicleId)) { // se questo veicolo (arrivato sull'emergenza) non è già nella lista
+            arrived.add(vehicleId); // aggiunge anche il suo id
+            saveEmergency(emergencies.get(emergencyId)); // salva l'emergenza aggiornata
         }
         return arrived;
     }
@@ -700,7 +605,7 @@ public class ZoneState {
                 updateBorrowed(emergency.getId(), vehicleId, info -> info.withDeadline(deadlineMillis)); // aggiorna l'informazione del veicolo con la deadline
             }
         }
-        vehiclesOnScene.remove(new PendingReservationKey(emergency.getId(), category)); // elimina il gruppo di veicoli di quella categoria dalla lista dei veicoli sulla scena
+        vehiclesOnScene.remove(new RequirementKey(emergency.getId(), category)); // elimina il gruppo di veicoli di quella categoria dalla lista dei veicoli sulla scena
         database.inTransaction(conn -> { // salva tutto in un'unica transizione
             for (VehicleId vehicleId : arrived) { // per ogni veicolo arrivato sull'emergenza
                 Vehicle vehicle = vehicles.get(vehicleId);

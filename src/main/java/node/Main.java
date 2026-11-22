@@ -7,12 +7,17 @@ import domain.zone.Zone;
 import domain.zone.ZoneId;
 import io.vertx.core.Vertx;
 import node.config.NodeConfig;
-import node.persistence.*;
+import node.persistence.EmergencyRepository;
+import node.persistence.LoanRepository;
+import node.persistence.SqliteDatabase;
+import node.persistence.VehicleRepository;
 import node.server.NodeServer;
 import node.topology.ZoneGridFactory;
 import node.vehicle.VehicleLifecycleManager;
 import node.vehicle.VehiclePopulator;
-import node.zone.*;
+import node.zone.Contractor;
+import node.zone.EmergencyDispatcher;
+import node.zone.ZoneState;
 
 import java.nio.file.Path;
 import java.util.Map;
@@ -47,7 +52,8 @@ public class Main {
         zoneState.restoreEmergencies(); // ricarica dal db le emergenze aperte (è fondamentale che sia qui e non nel verticle perche è un'operazione bloccante dato che accede al db, e l'event loop non dovrebbe mai bloccarsi)
         lifecycleManager.restoreVehicles(vehicleRepository.loadAll()); // ricarica dal db i veicoli non AVAILABLE
 
-        vertx.deployVerticle(new NodeServer(config.httpPort(), zoneState, config.reservationTimeoutMs(), vehicleRepository, lifecycleManager, emergencyDispatcher)) // avvia il server http (prima ricostruisce quanto è accaduto durante il crash)
+        Contractor contractor = new Contractor(zoneState, vehicleRepository, vertx, config.reservationTimeoutMs());
+        vertx.deployVerticle(new NodeServer(config.httpPort(), zoneState, contractor, lifecycleManager, emergencyDispatcher)) // avvia il server http (prima ricostruisce quanto è accaduto durante il crash)
                 .onSuccess(deploymentId -> System.out.println("Node started for zone " + myZoneId.value() + " (row=" + config.zoneRow() + ", col=" + config.zoneCol() + ")" + " listening on port " + config.httpPort()))
                 .onFailure(err -> {
                     System.err.println("Node failed to start: " + err.getMessage());

@@ -15,7 +15,7 @@ import domain.vehicle.VehicleStatus;
 import domain.zone.ZoneId;
 import io.vertx.core.Vertx;
 import node.persistence.*;
-import node.zone.*;
+import node.zone.ZoneState;
 
 import java.util.HashMap;
 import java.util.List;
@@ -289,21 +289,23 @@ public class VehicleLifecycleManager {
 
     // gestisce la fine dell'intervento sull'emergenza
     private void onInterventionComplete(Vehicle vehicle) {
-        onSceneStartedAtByVehicle.remove(vehicle.getId()); // l'intervento è concluso, non serve più tracciarne l'inizio
-        onSceneDeadlineByVehicle.remove(vehicle.getId()); // l'intervento è concluso, non serve più tracciare il tempo di fine intervento
-        if (zoneState.hasActiveLoan(vehicle.getId())) { // se il veicolo è stato prestato
-            ActiveLoan loan = zoneState.getActiveLoan(vehicle.getId()).orElseThrow(() -> new IllegalStateException("No active loan found for borrowed vehicle completing intervention: " + vehicle.getId().value()));
-            zoneState.savePendingLoan(vehicle.getId()); // salva il prestito nel db (per notificare l'initiator in caso di crash)
-            zoneState.closeActiveLoan(vehicle.getId()); // termina il prestito in corso: il veicolo può essere riassegnato dalla propria zona
-            prepareForReturn(vehicle, null); // il veicolo torna alla base
-            InterventionCompleted completionMessage = new InterventionCompleted(loan.emergencyId(), vehicle.getId(), loan.category());
-            nodeClient.notifyCompletion(loan.requesterZoneId(), completionMessage, () -> zoneState.deletePendingLoan(vehicle.getId(), loan.emergencyId())); // notifica l'initiator il completamento dell'intervento del veicolo prestato
-        } else { // se il veicolo non era stato prestato
-            Emergency emergency = zoneState.findAssignedEmergency(vehicle.getId()).orElseThrow(() -> new IllegalStateException("No emergency found for local vehicle completing intervention: " + vehicle.getId().value()));
-            emergency.markVehicleCompleted(vehicle.getId(), vehicle.getCategory());
-            prepareForReturn(vehicle, emergency);
+        if (vehicle.getStatus() == VehicleStatus.ON_SCENE) {
+            onSceneStartedAtByVehicle.remove(vehicle.getId()); // l'intervento è concluso, non serve più tracciarne l'inizio
+            onSceneDeadlineByVehicle.remove(vehicle.getId()); // l'intervento è concluso, non serve più tracciare il tempo di fine intervento
+            if (zoneState.hasActiveLoan(vehicle.getId())) { // se il veicolo è stato prestato
+                ActiveLoan loan = zoneState.getActiveLoan(vehicle.getId()).orElseThrow(() -> new IllegalStateException("No active loan found for borrowed vehicle completing intervention: " + vehicle.getId().value()));
+                zoneState.savePendingLoan(vehicle.getId()); // salva il prestito nel db (per notificare l'initiator in caso di crash)
+                zoneState.closeActiveLoan(vehicle.getId()); // termina il prestito in corso: il veicolo può essere riassegnato dalla propria zona
+                prepareForReturn(vehicle, null); // il veicolo torna alla base
+                InterventionCompleted completionMessage = new InterventionCompleted(loan.emergencyId(), vehicle.getId(), loan.category());
+                nodeClient.notifyCompletion(loan.requesterZoneId(), completionMessage, () -> zoneState.deletePendingLoan(vehicle.getId(), loan.emergencyId())); // notifica l'initiator il completamento dell'intervento del veicolo prestato
+            } else { // se il veicolo non era stato prestato
+                Emergency emergency = zoneState.findAssignedEmergency(vehicle.getId()).orElseThrow(() -> new IllegalStateException("No emergency found for local vehicle completing intervention: " + vehicle.getId().value()));
+                emergency.markVehicleCompleted(vehicle.getId());
+                prepareForReturn(vehicle, emergency);
+            }
+            zoneState.handleVehicleAvailable(vehicle.getCategory()); // esegue le fasi 1, 2 quando si libera un veicolo + attiva i backup rilasciando quelli in eccesso
         }
-        zoneState.handleVehicleAvailable(vehicle.getCategory()); // esegue le fasi 1, 2 quando si libera un veicolo + attiva i backup rilasciando quelli in eccesso
     }
 
     // prepara il ritorno del veicolo alla base: ricarica di emergenza se necessario, poi avvia il viaggio

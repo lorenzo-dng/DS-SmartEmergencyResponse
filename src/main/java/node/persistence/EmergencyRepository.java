@@ -1,24 +1,14 @@
 package node.persistence;
 
 import domain.common.Position;
-import domain.emergency.Emergency;
-import domain.emergency.EmergencyId;
-import domain.emergency.EmergencyStatus;
-import domain.emergency.EmergencyType;
-import domain.emergency.Severity;
-import domain.emergency.VehicleRequirement;
+import domain.emergency.*;
 import domain.vehicle.VehicleCategory;
 import domain.vehicle.VehicleId;
 import domain.zone.ZoneId;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
-import java.sql.Types;
+import java.sql.*;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -81,11 +71,11 @@ public class EmergencyRepository {
                 ps.setNull(7, Types.VARCHAR);
             }
             ps.setString(8, emergency.getStatus().name());
-            ps.setString(9, completedToJson(emergency.getCompletedVehicles()));
+            ps.setString(9, assignmentsToJson(emergency.getCompletedVehicles()));
             ps.setLong(10, emergency.getAgingTime()); // aging totale adesso
             ps.setLong(11, System.currentTimeMillis()); // istante del salvataggio
             ps.setString(12, requirementsToJson(emergency.getRequiredVehicles()));
-            ps.setString(13, vehicleIdsToJson(emergency.getAssignedVehicles()));
+            ps.setString(13, assignmentsToJson(emergency.getAssignedVehicles()));
             ps.setString(14, borrowedToJson(borrowedVehicles));
             ps.setString(15, arrivalsToJson(arrivals));
             ps.executeUpdate();
@@ -118,11 +108,11 @@ public class EmergencyRepository {
                         Instant.parse(rs.getString("local_timestamp")),
                         severity != null ? Severity.valueOf(severity) : null,
                         requirementsFromJson(rs.getString("required_vehicles")),
-                        vehicleIdsFromJson(new JsonArray(rs.getString("assigned_vehicles"))),
+                        assignmentsFromJson(rs.getString("assigned_vehicles")),
                         rs.getLong("aging_millis"),
                         rs.getLong("saved_at"),
                         EmergencyStatus.valueOf(rs.getString("status")),
-                        completedFromJson(rs.getString("completed_vehicles")));
+                        assignmentsFromJson(rs.getString("completed_vehicles")));
                 snapshots.add(new EmergencySnapshot(emergency, borrowedFromJson(rs.getString("borrowed_vehicles")), arrivalsFromJson(rs.getString("arrivals"))));
             }
         } catch (SQLException e) {
@@ -133,38 +123,18 @@ public class EmergencyRepository {
 
     // conversione da oggetti a JSON (scrittura) - in SQL i valori dentro le colonne non possono essere liste o mappe, vanno convertiti in un valore semplice
 
+    private static String assignmentsToJson(List<VehicleAssignment> assignments) {
+        JsonArray array = new JsonArray();
+        for (VehicleAssignment assignment : assignments) {
+            array.add(new JsonObject().put("vehicleId", assignment.vehicleId().value()).put("category", assignment.category().name()));
+        }
+        return array.encode();
+    }
+
     private static String requirementsToJson(List<VehicleRequirement> requirements) {
         JsonArray array = new JsonArray();
         for (VehicleRequirement requirement : requirements) {
             array.add(new JsonObject().put("category", requirement.category().name()).put("quantity", requirement.quantity()));
-        }
-        return array.encode();
-    }
-
-    private static String vehicleIdsToJson(List<VehicleId> vehicleIds) {
-        return vehicleIdsToArray(vehicleIds).encode();
-    }
-
-    private static JsonArray vehicleIdsToArray(List<VehicleId> vehicleIds) {
-        JsonArray array = new JsonArray();
-        for (VehicleId vehicleId : vehicleIds) {
-            array.add(vehicleId.value());
-        }
-        return array;
-    }
-
-    private static String completedToJson(Map<VehicleCategory, Integer> completedVehicles) {
-        JsonArray array = new JsonArray();
-        for (Map.Entry<VehicleCategory, Integer> entry : completedVehicles.entrySet()) {
-            array.add(new JsonObject().put("category", entry.getKey().name()).put("count", entry.getValue()));
-        }
-        return array.encode();
-    }
-
-    private static String arrivalsToJson(Map<VehicleCategory, List<VehicleId>> arrivals) {
-        JsonArray array = new JsonArray();
-        for (Map.Entry<VehicleCategory, List<VehicleId>> entry : arrivals.entrySet()) {
-            array.add(new JsonObject().put("category", entry.getKey().name()).put("vehicles", vehicleIdsToArray(entry.getValue())));
         }
         return array.encode();
     }
@@ -184,6 +154,22 @@ public class EmergencyRepository {
         return array.encode();
     }
 
+    private static String arrivalsToJson(Map<VehicleCategory, List<VehicleId>> arrivals) {
+        JsonArray array = new JsonArray();
+        for (Map.Entry<VehicleCategory, List<VehicleId>> entry : arrivals.entrySet()) {
+            array.add(new JsonObject().put("category", entry.getKey().name()).put("vehicles", vehicleIdsToArray(entry.getValue())));
+        }
+        return array.encode();
+    }
+
+    private static JsonArray vehicleIdsToArray(List<VehicleId> vehicleIds) {
+        JsonArray array = new JsonArray();
+        for (VehicleId vehicleId : vehicleIds) {
+            array.add(vehicleId.value());
+        }
+        return array;
+    }
+
     // conversione da JSON a oggetti (lettura)
 
     private static List<VehicleRequirement> requirementsFromJson(String json) {
@@ -196,22 +182,14 @@ public class EmergencyRepository {
         return requirements;
     }
 
-    private static List<VehicleId> vehicleIdsFromJson(JsonArray array) {
-        List<VehicleId> vehicleIds = new ArrayList<>();
-        for (int i = 0; i < array.size(); i++) {
-            vehicleIds.add(new VehicleId(array.getString(i)));
-        }
-        return vehicleIds;
-    }
-
-    private static Map<VehicleCategory, Integer> completedFromJson(String json) {
+    private static List<VehicleAssignment> assignmentsFromJson(String json) {
         JsonArray array = new JsonArray(json);
-        Map<VehicleCategory, Integer> completedVehicles = new HashMap<>();
+        List<VehicleAssignment> assignments = new ArrayList<>();
         for (int i = 0; i < array.size(); i++) {
             JsonObject object = array.getJsonObject(i);
-            completedVehicles.put(VehicleCategory.valueOf(object.getString("category")), object.getInteger("count"));
+            assignments.add(new VehicleAssignment(new VehicleId(object.getString("vehicleId")), VehicleCategory.valueOf(object.getString("category"))));
         }
-        return completedVehicles;
+        return assignments;
     }
 
     private static Map<VehicleId, BorrowedVehicleInfo> borrowedFromJson(String json) {
@@ -237,5 +215,13 @@ public class EmergencyRepository {
             arrivals.put(VehicleCategory.valueOf(object.getString("category")), vehicleIdsFromJson(object.getJsonArray("vehicles")));
         }
         return arrivals;
+    }
+
+    private static List<VehicleId> vehicleIdsFromJson(JsonArray array) {
+        List<VehicleId> vehicleIds = new ArrayList<>();
+        for (int i = 0; i < array.size(); i++) {
+            vehicleIds.add(new VehicleId(array.getString(i)));
+        }
+        return vehicleIds;
     }
 }

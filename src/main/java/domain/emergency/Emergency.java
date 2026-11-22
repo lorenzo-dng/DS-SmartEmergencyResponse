@@ -2,8 +2,8 @@ package domain.emergency;
 
 import domain.common.Position;
 import domain.vehicle.VehicleCategory;
-import domain.zone.ZoneId;
 import domain.vehicle.VehicleId;
+import domain.zone.ZoneId;
 
 import java.time.Instant;
 import java.util.*;
@@ -16,8 +16,8 @@ public class Emergency {
     private final Instant localTimestamp;
     private Severity severity;
     private List<VehicleRequirement> requiredVehicles;
-    private final List<VehicleId> assignedVehicles;
-    private final Map<VehicleCategory, Integer> completedVehicles; // veicoli che hanno completato l'intervento sull'emergenza, per categoria
+    private final List<VehicleAssignment> assignedVehicles;
+    private final List<VehicleAssignment> completedVehicles; // veicoli che hanno completato l'intervento sull'emergenza, per categoria
     private long agingTime; // aging accumulato fino all'ultimo cambio di stato
     private Long agingSince; // istante (in ms) in cui è iniziato l'accumulo dell'aging (può essere null)
     private EmergencyStatus status;
@@ -30,7 +30,7 @@ public class Emergency {
         this.localTimestamp = localTimestamp;
         this.requiredVehicles = new ArrayList<>();
         this.assignedVehicles = new ArrayList<>();
-        this.completedVehicles = new HashMap<>();
+        this.completedVehicles = new ArrayList<>();
         this.agingTime = 0;
         this.agingSince = System.currentTimeMillis(); // appena creata l'emergenza è in attesa di veicoli, quindi l'aging parte subito
         this.status = EmergencyStatus.QUEUED;
@@ -86,18 +86,28 @@ public class Emergency {
     }
 
     // restituisce una lista di sola lettura dei veicoli assegnati
-    public List<VehicleId> getAssignedVehicles() {
+    public List<VehicleAssignment> getAssignedVehicles() {
         return Collections.unmodifiableList(assignedVehicles);
     }
 
-    // restituisce una mappa di sola lettura dei veicoli che hanno completato l'intervento, per categoria
-    public Map<VehicleCategory, Integer> getCompletedVehicles() {
-        return Collections.unmodifiableMap(completedVehicles);
+    // restituisce una lista di sola lettura dei veicoli che hanno completato l'intervento
+    public List<VehicleAssignment> getCompletedVehicles() {
+        return Collections.unmodifiableList(completedVehicles);
     }
 
     // restituisce il numero di veicoli di una categoria che hanno già completato l'intervento sull'emergenza
     public int getCompletedCount(VehicleCategory category) {
-        return completedVehicles.getOrDefault(category, 0);
+        return (int) completedVehicles.stream().filter(assignment -> assignment.category() == category).count();
+    }
+
+    // restituisce il numero di veicoli di una categoria attualmente assegnati all'emergenza
+    public int getAssignedCount(VehicleCategory category) {
+        return (int) assignedVehicles.stream().filter(assignment -> assignment.category() == category).count();
+    }
+
+    // restituisce vero se il veicolo è attualmente assegnato all'emergenza
+    public boolean hasAssignedVehicle(VehicleId vehicleId) {
+        return assignedVehicles.stream().anyMatch(assignment -> assignment.vehicleId().equals(vehicleId));
     }
 
     // restituisce il tempo totale di aging accumulato (calcolato sulle fasi in cui non era coperta dai veicoli)
@@ -112,11 +122,11 @@ public class Emergency {
         return status;
     }
 
-    public void addAssignedVehicle(VehicleId vehicleId) {
+    public void addAssignedVehicle(VehicleAssignment assignment) {
         if (this.status == EmergencyStatus.CLOSED) {
             throw new IllegalStateException("Cannot assign vehicle to a closed emergency: " + id);
         }
-        assignedVehicles.add(vehicleId);
+        assignedVehicles.add(assignment);
         updateStatus();
     }
 
@@ -140,7 +150,7 @@ public class Emergency {
 
     // conta i veicoli che hanno completato l'intervento, di tutte le categorie
     private int totalCompleted() {
-        return completedVehicles.values().stream().mapToInt(Integer::intValue).sum();
+        return completedVehicles.size();
     }
 
     // verifica se per ogni categoria richiesta i veicoli necessari hanno completato il proprio intervento
@@ -171,17 +181,19 @@ public class Emergency {
         if (this.status == EmergencyStatus.CLOSED) {
             throw new IllegalStateException("Cannot modify a closed emergency: " + id);
         }
-        assignedVehicles.remove(vehicleId);
+        assignedVehicles.removeIf(assignment -> assignment.vehicleId().equals(vehicleId));
         updateStatus();
     }
 
-    // rimuove il veicolo che ha completato l'intervento, lo conta tra i completati della sua categoria e chiude l'emergenza se tutti i veicoli richiesti hanno terminato l'intervento
-    public void markVehicleCompleted(VehicleId vehicleId, VehicleCategory category) {
+    // sposta il veicolo tra i completati e aggiorna l'emergenza
+    public void markVehicleCompleted(VehicleId vehicleId) {
         if (this.status == EmergencyStatus.CLOSED) {
             throw new IllegalStateException("Cannot complete vehicle for a closed emergency: " + id);
         }
-        if (assignedVehicles.remove(vehicleId)) {
-            completedVehicles.merge(category, 1, Integer::sum); // aggiunge 1 veicolo completato di quella categoria
+        Optional<VehicleAssignment> assignment = assignedVehicles.stream().filter(a -> a.vehicleId().equals(vehicleId)).findFirst();
+        if (assignment.isPresent()) { // se il veicolo non è assegnato (ad esempio è già stato completato) la richiesta viene ignorata
+            assignedVehicles.remove(assignment.get());
+            completedVehicles.add(assignment.get());
         }
         updateStatus();
     }
@@ -217,12 +229,12 @@ public class Emergency {
     }
 
     // ricostruisce un'emergenza salvata nel db prima del crash, con lo stato e l'aging che aveva
-    public static Emergency restore(EmergencyId id, EmergencyType type, Position position, ZoneId zone, Instant localTimestamp, Severity severity, List<VehicleRequirement> requiredVehicles, List<VehicleId> assignedVehicles, long agingAtSave, long savedAtMillis, EmergencyStatus status, Map<VehicleCategory, Integer> completedVehicles) {
+    public static Emergency restore(EmergencyId id, EmergencyType type, Position position, ZoneId zone, Instant localTimestamp, Severity severity, List<VehicleRequirement> requiredVehicles, List<VehicleAssignment> assignedVehicles, long agingAtSave, long savedAtMillis, EmergencyStatus status, List<VehicleAssignment> completedVehicles) {
         Emergency emergency = new Emergency(id, type, position, zone, localTimestamp);
         emergency.severity = severity;
         emergency.requiredVehicles = new ArrayList<>(requiredVehicles);
         emergency.assignedVehicles.addAll(assignedVehicles);
-        emergency.completedVehicles.putAll(completedVehicles);
+        emergency.completedVehicles.addAll(completedVehicles);
         emergency.status = status;
         long now = System.currentTimeMillis();
         if (isWaiting(status)) { // l'emergenza stava aspettando: il tempo trascorso dal salvataggio (anche durante il crash) conta come aging

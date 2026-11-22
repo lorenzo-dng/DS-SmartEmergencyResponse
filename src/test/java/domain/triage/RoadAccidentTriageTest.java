@@ -8,8 +8,8 @@ import domain.triage.roadaccident.VehiclesInvolved;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-//unit tests
-class RoadAccidentTriageTest {
+// unit tests
+public class RoadAccidentTriageTest {
 
     @Test
     void trapped_isHighSeverity_withThreeVehicleTypes() {

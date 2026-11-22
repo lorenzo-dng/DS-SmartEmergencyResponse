@@ -4,6 +4,7 @@ import domain.emergency.EmergencyId;
 import domain.vehicle.VehicleCategory;
 import domain.vehicle.VehicleId;
 import domain.zone.ZoneId;
+
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;

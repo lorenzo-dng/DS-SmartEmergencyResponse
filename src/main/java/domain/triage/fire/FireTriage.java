@@ -5,6 +5,7 @@ import domain.emergency.VehicleRequirement;
 import domain.triage.common.Answer;
 import domain.triage.common.TriageResult;
 import domain.vehicle.VehicleCategory;
+
 import java.util.ArrayList;
 import java.util.List;
 

@@ -6,10 +6,11 @@ import domain.triage.common.TriageResult;
 import domain.triage.powergridfailure.PowerGridExtent;
 import domain.triage.powergridfailure.PowerGridFailureTriage;
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
 
-//unit tests
-class PowerGridFailureTriageTest {
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+// unit tests
+public class PowerGridFailureTriageTest {
 
     @Test
     void exposedWiresYes_isHighSeverity() {

@@ -2,6 +2,7 @@ package domain.triage.common;
 
 import domain.emergency.Severity;
 import domain.emergency.VehicleRequirement;
+
 import java.util.List;
 
 //dato che contiene le informazioni delle emergenze richieste (gravità + veicoli)

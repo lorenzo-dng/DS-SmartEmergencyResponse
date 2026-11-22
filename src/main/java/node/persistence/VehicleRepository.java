@@ -53,7 +53,7 @@ public class VehicleRepository {
         }
     }
 
-    public void save(Connection conn, VehicleId vehicleId, VehicleStatus status, Position position, Position destination, double batteryLevel, ActiveLoan loan, Long onSceneStartedAtMillis, Long onSceneDeadlineMillis) throws SQLException {
+    public void save(Connection conn, VehicleId vehicleId, VehicleStatus status, Position startPosition, Position destination, double batteryLevel, ActiveLoan loan, Long onSceneStartedAtMillis, Long onSceneDeadlineMillis) throws SQLException {
         // query sql
         String sql = "INSERT OR REPLACE INTO vehicle_checkpoints" +
                 "(vehicle_id, status, lat, lon, dest_lat, dest_lon, battery_level, checkpoint_at, emergency_id, requester_zone_id, on_scene_started_at, on_scene_deadline)" + // colonne
@@ -61,8 +61,8 @@ public class VehicleRepository {
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, vehicleId.value()); // riempie il primo segnaposto
             ps.setString(2, status.name());
-            ps.setDouble(3, position.latitude());
-            ps.setDouble(4, position.longitude());
+            ps.setDouble(3, startPosition.latitude());
+            ps.setDouble(4, startPosition.longitude());
             if (destination != null) {
                 ps.setDouble(5, destination.latitude());
                 ps.setDouble(6, destination.longitude());
