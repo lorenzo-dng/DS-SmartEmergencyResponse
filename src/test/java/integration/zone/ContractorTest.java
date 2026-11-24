@@ -57,7 +57,7 @@ public class ContractorTest {
     void setUp() {
         Path dbFile = tempDir.resolve("node.db");
         vertx = Vertx.vertx();
-        zoneState = ZoneStateFactory.create(dbFile);
+        zoneState = ZoneStateFactory.createZone(dbFile);
         vehicleRepository = new VehicleRepository(new SqliteDatabase(dbFile.toString()));
         contractor = new Contractor(zoneState, vehicleRepository, vertx, LONG_RESERVATION_TIMEOUT_MS);
     }

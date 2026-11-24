@@ -11,7 +11,7 @@ import domain.vehicle.VehicleStatus;
 import domain.zone.ZoneId;
 import integration.testkit.Assignments;
 import integration.testkit.Await;
-import integration.testkit.FakeContractNetClient;
+import integration.testkit.FakeContractNetNodeClient;
 import integration.testkit.ZoneStateFactory;
 import io.vertx.core.Vertx;
 import node.topology.ZoneGridFactory;
@@ -52,15 +52,15 @@ public class EmergencyDispatcherTest {
     private Path dbFile;
     private Vertx vertx;
     private ZoneState zoneState;
-    private FakeContractNetClient client;
+    private FakeContractNetNodeClient client;
     private EmergencyDispatcher dispatcher;
 
     @BeforeEach
     void setUp() {
         dbFile = tempDir.resolve("node.db"); // cartella temporanea creata automaticamente
         vertx = Vertx.vertx(); // serve solo al costruttore del client finto
-        zoneState = ZoneStateFactory.create(dbFile);
-        client = new FakeContractNetClient(vertx);
+        zoneState = ZoneStateFactory.createZone(dbFile);
+        client = new FakeContractNetNodeClient(vertx);
         dispatcher = new EmergencyDispatcher(zoneState, client, NEIGHBORS);
     }
 
@@ -151,7 +151,7 @@ public class EmergencyDispatcherTest {
         borrow(emergency, OFFERED_BY_A, ZONE_A);
         borrow(emergency, OFFERED_BY_B, ZONE_B);
         zoneState.markConfirmationAcked(EMERGENCY_ID, List.of(OFFERED_BY_A)); // l'ack è arrivato solo per il veicolo della zona A (lo stato viene salvato nel db)
-        ZoneState restarted = ZoneStateFactory.create(dbFile); // simula il riavvio del nodo
+        ZoneState restarted = ZoneStateFactory.createZone(dbFile); // simula il riavvio del nodo
         restarted.restoreEmergencies(); // ripopola le mappe del nodo
         new EmergencyDispatcher(restarted, client, NEIGHBORS).resendUnconfirmedResolutions();
         assertEquals(Set.of(ZONE_B), client.resolutions().keySet());

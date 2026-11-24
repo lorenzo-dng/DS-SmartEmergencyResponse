@@ -39,7 +39,7 @@ public class ZoneStateAssignmentTest {
 
     @BeforeEach
     void setUp() {
-        zoneState = ZoneStateFactory.create(tempDir.resolve("node.db"));
+        zoneState = ZoneStateFactory.createZone(tempDir.resolve("node.db"));
     }
 
     // helper methods

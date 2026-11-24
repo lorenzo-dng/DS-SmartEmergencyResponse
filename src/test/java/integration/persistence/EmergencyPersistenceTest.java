@@ -49,14 +49,14 @@ public class EmergencyPersistenceTest {
     @BeforeEach
     void setUp() {
         dbFile = tempDir.resolve("node.db");
-        zoneState = ZoneStateFactory.create(dbFile);
+        zoneState = ZoneStateFactory.createZone(dbFile);
     }
 
     // helper methods
 
     // simula il riavvio del nodo (ripopolando le mappe)
     private ZoneState restart() {
-        ZoneState restarted = ZoneStateFactory.create(dbFile);
+        ZoneState restarted = ZoneStateFactory.createZone(dbFile);
         restarted.restoreEmergencies();
         return restarted;
     }

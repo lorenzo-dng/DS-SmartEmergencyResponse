@@ -59,7 +59,7 @@ public class VehicleLifecycleManagerTest {
     void setUp() {
         Path dbFile = tempDir.resolve("node.db");
         vertx = Vertx.vertx();
-        zoneState = ZoneStateFactory.create(dbFile);
+        zoneState = ZoneStateFactory.createZone(dbFile);
         VehicleRepository vehicleRepository = new VehicleRepository(new SqliteDatabase(dbFile.toString()));
         NodeClient nodeClient = new NodeClient(vertx, zoneId -> "unused", new NeighborHealth(Set.of()), UNUSED_TIMEOUT_MS, UNUSED_RETRY_MS); // non viene usato, serve solo per il costruttore successivo
         lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, nodeClient);

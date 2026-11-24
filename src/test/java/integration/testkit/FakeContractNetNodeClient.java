@@ -11,15 +11,15 @@ import io.vertx.core.Vertx;
 
 import java.util.*;
 
-// simula un client contract net
-public class FakeContractNetClient extends ContractNetNodeClient {
+// simula un ContractNetNodeClient che non usa la rete
+public class FakeContractNetNodeClient extends ContractNetNodeClient {
 
     private static final int UNUSED_TIMEOUT_MS = 1; // il client vero non viene mai usato: il valore serve solo al costruttore
     private List<ProposalSubmission> proposals = List.of();
     private final Set<ZoneId> failingContractors = new HashSet<>();
     private final Map<ZoneId, ContractResolution> resolutions = new LinkedHashMap<>();
 
-    public FakeContractNetClient(Vertx vertx) {
+    public FakeContractNetNodeClient(Vertx vertx) {
         super(vertx, zoneId -> "unused", new NeighborHealth(Set.of()), UNUSED_TIMEOUT_MS);
     }
 
