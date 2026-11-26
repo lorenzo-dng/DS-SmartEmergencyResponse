@@ -67,7 +67,6 @@ public class DeploymentGenerator {
         return section;
     }
 
-
     // legge i veicoli di ogni zona
     private static Map<String, Map<VehicleCategory, Integer>> readFleet(JsonObject fleetJson, List<String> gridZones, String source) {
         if (!new HashSet<>(fleetJson.fieldNames()).equals(new HashSet<>(gridZones))) {
@@ -139,7 +138,8 @@ public class DeploymentGenerator {
             double lat = zoneLatMin + cellHeight * (BASE_MARGIN + (1 - 2 * BASE_MARGIN) * random.nextDouble()); // latitudine della base dei veicoli di quella categoria
             double lon = zoneLonMin + cellWidth * (BASE_MARGIN + (1 - 2 * BASE_MARGIN) * random.nextDouble()); // longitudine della base dei veicoli di quella categoria
             String base = String.format(Locale.ROOT, "{\"lat\": %.6f, \"lon\": %.6f}", lat, lon); // crea un oggetto JSON contenente le coordinate
-            categories.add("    \"" + category.name() + "\": [" + String.join(", ", Collections.nCopies(count, base)) + "]"); // aggiunge alla lista tutte le coppie di coordinate (lat, lon) dei veicoli di ogni categoria
+            String items = String.join(",\n      ", Collections.nCopies(count, base));
+            categories.add("    \"" + category.name() + "\": [\n      " + items + "\n    ]"); // aggiunge alla lista tutte le coppie di coordinate (lat, lon) dei veicoli di ogni categoria
         }
         return "  \"" + ZoneGridFactory.zoneIdOf(row, col).value() + "\": {\n" + String.join(",\n", categories) + "\n  }";
     }

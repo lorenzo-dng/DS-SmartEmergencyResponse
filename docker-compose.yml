@@ -1,0 +1,87 @@
+name: smart-emergency-response
+services:
+  zone-0-0:
+    build: .
+    image: ser-node
+    environment:
+      ZONE_ROW: "0"
+      ZONE_COL: "0"
+      GRID_ROWS: "2"
+      GRID_COLS: "2"
+      MAP_LAT_MIN: "44.020200"
+      MAP_LAT_MAX: "44.233200"
+      MAP_LON_MIN: "12.094500"
+      MAP_LON_MAX: "12.362100"
+      HTTP_PORT: "8080"
+      VEHICLES_CONFIG_PATH: /config/vehicles.json
+      DB_PATH: /data/node.db
+    ports:
+      - "9000:8080"
+    volumes:
+      - ./vehicles.json:/config/vehicles.json:ro
+      - zone-0-0-data:/data
+  zone-0-1:
+    build: .
+    image: ser-node
+    environment:
+      ZONE_ROW: "0"
+      ZONE_COL: "1"
+      GRID_ROWS: "2"
+      GRID_COLS: "2"
+      MAP_LAT_MIN: "44.020200"
+      MAP_LAT_MAX: "44.233200"
+      MAP_LON_MIN: "12.094500"
+      MAP_LON_MAX: "12.362100"
+      HTTP_PORT: "8080"
+      VEHICLES_CONFIG_PATH: /config/vehicles.json
+      DB_PATH: /data/node.db
+    ports:
+      - "9001:8080"
+    volumes:
+      - ./vehicles.json:/config/vehicles.json:ro
+      - zone-0-1-data:/data
+  zone-1-0:
+    build: .
+    image: ser-node
+    environment:
+      ZONE_ROW: "1"
+      ZONE_COL: "0"
+      GRID_ROWS: "2"
+      GRID_COLS: "2"
+      MAP_LAT_MIN: "44.020200"
+      MAP_LAT_MAX: "44.233200"
+      MAP_LON_MIN: "12.094500"
+      MAP_LON_MAX: "12.362100"
+      HTTP_PORT: "8080"
+      VEHICLES_CONFIG_PATH: /config/vehicles.json
+      DB_PATH: /data/node.db
+    ports:
+      - "9002:8080"
+    volumes:
+      - ./vehicles.json:/config/vehicles.json:ro
+      - zone-1-0-data:/data
+  zone-1-1:
+    build: .
+    image: ser-node
+    environment:
+      ZONE_ROW: "1"
+      ZONE_COL: "1"
+      GRID_ROWS: "2"
+      GRID_COLS: "2"
+      MAP_LAT_MIN: "44.020200"
+      MAP_LAT_MAX: "44.233200"
+      MAP_LON_MIN: "12.094500"
+      MAP_LON_MAX: "12.362100"
+      HTTP_PORT: "8080"
+      VEHICLES_CONFIG_PATH: /config/vehicles.json
+      DB_PATH: /data/node.db
+    ports:
+      - "9003:8080"
+    volumes:
+      - ./vehicles.json:/config/vehicles.json:ro
+      - zone-1-1-data:/data
+volumes:
+  zone-0-0-data:
+  zone-0-1-data:
+  zone-1-0-data:
+  zone-1-1-data:
