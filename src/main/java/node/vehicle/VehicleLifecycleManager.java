@@ -82,7 +82,7 @@ public class VehicleLifecycleManager {
     private void onArrival(Vehicle vehicle, long arrivalTime) {
         if (vehicle.getStatus() == VehicleStatus.EN_ROUTE) { // è in viaggio, ma il prossimo step è quello dell'arrivo all'emergenza
             Optional<ActiveLoan> loan = zoneState.getActiveLoan(vehicle.getId());
-            vehicleRepository.save(vehicle.getId(), VehicleStatus.ON_SCENE, vehicle.getPosition(), null, vehicle.getBatteryLevel(), loan.orElse(null), arrivalTime, null); // salva il checkpoint del veicolo con il tempo di arrivo sull'emergenza nel db, così da ripristinarlo in caso di crash
+            vehicleRepository.save(vehicle.getId(), VehicleStatus.ON_SCENE, vehicle.getPosition(), null, loan.orElse(null), arrivalTime, null); // salva il checkpoint del veicolo con il tempo di arrivo sull'emergenza nel db, così da ripristinarlo in caso di crash
             onSceneStartedAtByVehicle.put(vehicle.getId(), arrivalTime); // registra il tempo di arrivo del veicolo sull'emergenza
             vehicle.setStatus(VehicleStatus.ON_SCENE);
             if (loan.isPresent()) { // se il veicolo è stato prestato
@@ -113,7 +113,7 @@ public class VehicleLifecycleManager {
                 vehicleRepository.delete(vehicle.getId());
             } else { // se il veicolo è AVAILABLE non in base
                 Optional<ActiveLoan> loan = zoneState.getActiveLoan(vehicle.getId());
-                vehicleRepository.save(vehicle.getId(), vehicle.getStatus(), vehicle.getPosition(), vehicle.getDestination(), vehicle.getBatteryLevel(), loan.orElse(null), onSceneStartedAtByVehicle.get(vehicle.getId()), onSceneDeadlineByVehicle.get(vehicle.getId())); // salva il checkpoint del veicolo nel db, così da ripristinarlo in caso di crash
+                vehicleRepository.save(vehicle.getId(), vehicle.getStatus(), vehicle.getPosition(), vehicle.getDestination(), loan.orElse(null), onSceneStartedAtByVehicle.get(vehicle.getId()), onSceneDeadlineByVehicle.get(vehicle.getId())); // salva il checkpoint del veicolo nel db, così da ripristinarlo in caso di crash
             }
         }
     }
@@ -132,7 +132,6 @@ public class VehicleLifecycleManager {
             vehicle.setStatus(checkpoint.status());
             vehicle.setPosition(checkpoint.currentPosition());
             vehicle.setDestination(checkpoint.destination());
-            vehicle.setBatteryLevel(checkpoint.batteryLevel());
             if (checkpoint.emergencyId() != null) { // se era un prestito attivo, lo riaggiunge ai prestiti attivi
                 zoneState.addActiveLoan(checkpoint.vehicleId(), checkpoint.emergencyId(), checkpoint.requesterZoneId(), vehicle.getCategory());
             }
@@ -281,7 +280,7 @@ public class VehicleLifecycleManager {
         Vehicle vehicle = zoneState.getVehicle(vehicleId);
         if (vehicle.getStatus() == VehicleStatus.ON_SCENE && !onSceneDeadlineByVehicle.containsKey(vehicleId)) { // se il veicolo è sulla scena e la scadenza non è stata già fissata
             onSceneDeadlineByVehicle.put(vehicleId, deadlineMillis); // registra il tempo di fine intervento del veicolo
-            vehicleRepository.save(vehicleId, VehicleStatus.ON_SCENE, vehicle.getPosition(), null, vehicle.getBatteryLevel(), zoneState.getActiveLoan(vehicleId).orElse(null), onSceneStartedAtByVehicle.get(vehicleId), deadlineMillis); // salva le info del veicolo
+            vehicleRepository.save(vehicleId, VehicleStatus.ON_SCENE, vehicle.getPosition(), null, zoneState.getActiveLoan(vehicleId).orElse(null), onSceneStartedAtByVehicle.get(vehicleId), deadlineMillis); // salva le info del veicolo
             long delay = Math.max(1, deadlineMillis - System.currentTimeMillis()); // converte l'orario di completamento dell'intervento in una durata (in ms - la funzione è necessaria perchè deadlineMillis è un orario precedente, quindi la sottrazione può dare risultato negativo)
             vertx.setTimer(delay, id -> onInterventionComplete(vehicle)); // imposta il timer dopo il quale il veicolo completa l'emergenza
         }
@@ -308,17 +307,13 @@ public class VehicleLifecycleManager {
         }
     }
 
-    // prepara il ritorno del veicolo alla base: ricarica di emergenza se necessario, poi avvia il viaggio
+    // prepara il ritorno del veicolo alla base
     private void prepareForReturn(Vehicle vehicle, Emergency completedEmergency) {
-        double distanceToBaseKm = GeoUtils.haversine(vehicle.getPosition(), vehicle.getBasePosition());
-        if (vehicle.getBatteryLevel() < GeoUtils.estimatedBatteryConsumptionPercent(distanceToBaseKm, vehicle.getCategory())) {
-            vehicle.setBatteryLevel(Vehicle.MAX_BATTERY_LEVEL); // ricarica di emergenza: solo se la carica residua non basterebbe per il ritorno, sempre da fermo
-        }
         ActiveLoan loan = zoneState.getActiveLoan(vehicle.getId()).orElse(null);
         if (completedEmergency != null) { // veicolo locale: viene salvato nel db sia il veicolo liberato che l'emergenza completata
-            zoneState.saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.AVAILABLE, vehicle.getPosition(), vehicle.getBasePosition(), vehicle.getBatteryLevel(), loan, null, null, completedEmergency);
+            zoneState.saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.AVAILABLE, vehicle.getPosition(), vehicle.getBasePosition(), loan, null, null, completedEmergency);
         } else { // veicolo prestato: viene salvato nel db solo il veicolo liberato
-            vehicleRepository.save(vehicle.getId(), VehicleStatus.AVAILABLE, vehicle.getPosition(), vehicle.getBasePosition(), vehicle.getBatteryLevel(), loan, null, null);
+            vehicleRepository.save(vehicle.getId(), VehicleStatus.AVAILABLE, vehicle.getPosition(), vehicle.getBasePosition(), loan, null, null);
         }
         vehicle.setDestination(vehicle.getBasePosition());
         vehicle.setStatus(VehicleStatus.AVAILABLE);

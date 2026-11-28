@@ -21,7 +21,7 @@ public class EmergencyDispatcher {
     private final ContractNetNodeClient contractNetClient;
     private final Set<ZoneId> neighbors;
 
-    private record FlatOffer(ZoneId contractorZoneId, VehicleId vehicleId, double distanceKm, double batteryLevel,
+    private record FlatOffer(ZoneId contractorZoneId, VehicleId vehicleId, double distanceKm,
                              int availableFleetCount) {
     } // utilizzato dall'initiator: rappresenta una singola offerta di veicolo proposta dal contractor
 
@@ -86,7 +86,6 @@ public class EmergencyDispatcher {
         return getFlatOffers(submissions).stream() // recupera le proposte di veicoli ricevute dai vicini
                 .sorted(Comparator.comparingDouble(FlatOffer::distanceKm) // criterio primario: ordina i veicoli in base alla distanza dall'emergenza
                         .thenComparing(Comparator.comparingInt(FlatOffer::availableFleetCount).reversed()) // a parità: ordina i veicoli in base alla maggiore disponibilita di flotta del contractor per quella categoria
-                        .thenComparing(Comparator.comparingDouble(FlatOffer::batteryLevel).reversed()) // a parità: ordina i veicoli in base alla maggiore batteria residua
                         .thenComparingInt(offer -> offer.vehicleId().value().hashCode())) // tie-breaker finale
                 .limit(count) // prende solo i primi veicoli nel numero mancante
                 .toList();
@@ -97,7 +96,7 @@ public class EmergencyDispatcher {
         List<FlatOffer> flatOffers = new ArrayList<>();
         for (ProposalSubmission submission : submissions) { // per ogni risposta
             for (VehicleOffer offer : submission.vehicleOffers()) { // per ogni veicolo indicato nella risposta
-                flatOffers.add(new FlatOffer(submission.contractorZoneId(), offer.vehicleId(), offer.distanceKm(), offer.batteryLevel(), submission.availableFleetCount())); // aggiunge il veicolo richiesto salvando le info: contractor, id veicolo, distanza dall'emergenza, batteria, flotta disponibile del contractor
+                flatOffers.add(new FlatOffer(submission.contractorZoneId(), offer.vehicleId(), offer.distanceKm(), submission.availableFleetCount())); // aggiunge il veicolo richiesto salvando le info: contractor, id veicolo, distanza dall'emergenza, flotta disponibile del contractor
             }
         }
         return flatOffers;

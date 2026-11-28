@@ -1,5 +1,7 @@
 package node.server;
 
+import communication.common.HttpStatus;
+import communication.common.Routes;
 import communication.contractnet.CallForProposal;
 import communication.contractnet.ContractResolution;
 import communication.contractnet.ProposalSubmission;
@@ -56,16 +58,22 @@ public class NodeServer extends VerticleBase {
         router.route().handler(BodyHandler.create()); // necessario per poter leggere il body delle richieste POST
 
         // rotte
-        router.get("/health").handler(ctx -> ctx.response().putHeader("content-type", "text/plain").end("OK"));
-        router.post("/contract-net/call-for-proposal").handler(this::handleCallForProposal);
-        router.post("/contract-net/resolution").handler(this::handleContractResolution);
-        router.post("/contract-net/arrived-on-scene").handler(this::handleArrivedOnScene);
-        router.post("/contract-net/on-scene-deadline").handler(this::handleOnSceneDeadline);
-        router.post("/contract-net/intervention-completed").handler(this::handleInterventionCompleted);
-        router.post("/emergencies").handler(this::handleNewEmergency);
+        router.get(Routes.HEALTH).handler(ctx -> ctx.response().putHeader("content-type", "text/plain").end("OK"));
+        router.get(Routes.SNAPSHOT).handler(this::handleSnapshot);
+        router.post(Routes.CALL_FOR_PROPOSAL).handler(this::handleCallForProposal);
+        router.post(Routes.RESOLUTION).handler(this::handleContractResolution);
+        router.post(Routes.ARRIVED_ON_SCENE).handler(this::handleArrivedOnScene);
+        router.post(Routes.ON_SCENE_DEADLINE).handler(this::handleOnSceneDeadline);
+        router.post(Routes.INTERVENTION_COMPLETED).handler(this::handleInterventionCompleted);
+        router.post(Routes.EMERGENCIES).handler(this::handleNewEmergency);
 
         // crea e avvia il server http vertx in ascolto sulla porta indicata
         return vertx.createHttpServer().requestHandler(router).listen(port);
+    }
+
+    // restituisce lo stato corrente della zona (per la gui)
+    private void handleSnapshot(RoutingContext ctx) {
+        ctx.response().putHeader("content-type", "application/json").end(ZoneSnapshotFactory.create(zoneState).encode());
     }
 
     // contractor
@@ -77,7 +85,7 @@ public class NodeServer extends VerticleBase {
         if (proposal.isPresent()) {
             ctx.response().putHeader("content-type", "application/json").end(proposal.get().toJson().encode());
         } else {
-            ctx.response().setStatusCode(204).end();
+            ctx.response().setStatusCode(HttpStatus.NO_CONTENT).end();
         }
     }
 
@@ -85,8 +93,8 @@ public class NodeServer extends VerticleBase {
     private void handleContractResolution(RoutingContext ctx) {
         ResolutionOutcome outcome = contractor.resolve(ContractResolution.fromJson(ctx.body().asJsonObject()));
         switch (outcome) {
-            case ACTIVATED, ALREADY_ACTIVATED -> ctx.response().setStatusCode(204).end(); // ack
-            case EXPIRED -> ctx.response().setStatusCode(410).end(); // la prenotazione non esiste più
+            case ACTIVATED, ALREADY_ACTIVATED -> ctx.response().setStatusCode(HttpStatus.NO_CONTENT).end(); // ack
+            case EXPIRED -> ctx.response().setStatusCode(HttpStatus.EXPIRED).end(); // la prenotazione non esiste più
         }
     }
 
@@ -97,16 +105,16 @@ public class NodeServer extends VerticleBase {
         ArrivedOnScene notification = ArrivedOnScene.fromJson(ctx.body().asJsonObject());
         Optional<Emergency> emergency = zoneState.getEmergency(notification.emergencyId());
         if (emergency.isEmpty()) { // se l'emergenza non è più aperta (il veicolo che è arrivato non era previsto, e nel frattempo l'emergenza è stata coperta dalla fase 1,2)
-            ctx.response().setStatusCode(409).end(); // invia una risposta negativa
+            ctx.response().setStatusCode(HttpStatus.CONFLICT).end(); // invia una risposta negativa
         } else { // altrimenti
             ArrivalOutcome outcome = zoneState.admitArrival(emergency.get(), notification.vehicleId(), notification.category(), notification.contractorZoneId()); // verifica se accettare o meno l'arrivo del veicolo
             switch (outcome) {
                 case ADMITTED -> {
                     lifecycleManager.handleArrivalOnScene(emergency.get(), notification.category(), notification.vehicleId(), System.currentTimeMillis());
-                    ctx.response().setStatusCode(204).end(); // invia una risposta positiva (ack)
+                    ctx.response().setStatusCode(HttpStatus.NO_CONTENT).end(); // invia una risposta positiva (ack)
                 }
-                case ALREADY_REGISTERED -> ctx.response().setStatusCode(204).end(); // notifica duplicata (il contractor non ha ricevuto ancora l'ack)
-                case REJECTED -> ctx.response().setStatusCode(409).end(); // invia una risposta negativa (il contractor libera il veicolo)
+                case ALREADY_REGISTERED -> ctx.response().setStatusCode(HttpStatus.NO_CONTENT).end(); // notifica duplicata (il contractor non ha ricevuto ancora l'ack)
+                case REJECTED -> ctx.response().setStatusCode(HttpStatus.CONFLICT).end(); // invia una risposta negativa (il contractor libera il veicolo)
             }
         }
     }
@@ -117,7 +125,7 @@ public class NodeServer extends VerticleBase {
     private void handleOnSceneDeadline(RoutingContext ctx) {
         OnSceneDeadline notification = OnSceneDeadline.fromJson(ctx.body().asJsonObject());
         lifecycleManager.scheduleBorrowedCompletion(notification.vehicleId(), notification.deadlineMillis());
-        ctx.response().setStatusCode(204).end(); // invia una risposta positiva (ack)
+        ctx.response().setStatusCode(HttpStatus.NO_CONTENT).end(); // invia una risposta positiva (ack)
     }
 
     // initiator
@@ -131,7 +139,7 @@ public class NodeServer extends VerticleBase {
             zoneState.removeBorrowedVehicle(notification.vehicleId(), notification.emergencyId());
             zoneState.saveEmergency(emergency.get()); // salva lo stato aggiornato dell'emergenza nel db
         }
-        ctx.response().setStatusCode(204).end(); // invia una risposta positiva (ack)
+        ctx.response().setStatusCode(HttpStatus.NO_CONTENT).end(); // invia una risposta positiva (ack)
     }
 
     // gestisce la segnalazione di una nuova emergenza: legge e valida la richiesta (con il triage); se esiste già un'emergenza aperta della stessa categoria nelle vicinanze la segnalazione è una seconda osservazione di quella emergenza, altrimenti registra una nuova emergenza
@@ -140,22 +148,22 @@ public class NodeServer extends VerticleBase {
         try {
             request = EmergencyRequest.fromJson(ctx.body().asJsonObject());
         } catch (IllegalArgumentException | DecodeException e) { // se la richiesta non è valida (campo mancante, valore non valido, json malformato)
-            ctx.response().setStatusCode(400).putHeader("content-type", "text/plain").end("Invalid request: " + e.getMessage());
+            ctx.response().setStatusCode(HttpStatus.BAD_REQUEST).putHeader("content-type", "text/plain").end("Invalid request: " + e.getMessage());
             return;
         }
 
         // for prevention - can be eliminated
         if (!zoneState.getZone().contains(request.position())) { // se la posizione non appartiene a questa zona (la gui ha inviato la richiesta alla zona sbagliata)
-            ctx.response().setStatusCode(400).putHeader("content-type", "text/plain").end("Invalid request: position outside the zone of this node");
+            ctx.response().setStatusCode(HttpStatus.BAD_REQUEST).putHeader("content-type", "text/plain").end("Invalid request: position outside the zone of this node");
             return;
         }
 
         Optional<Emergency> existing = zoneState.findOpenEmergencyNear(request.type(), request.position()); // cerca un'emergenza già aperta della stessa categoria nelle vicinanze
         if (existing.isPresent()) { // se esiste
             registerRequest(existing.get(), request);
-            respondWithEmergencyId(ctx, 200, existing.get()); // risponde con l'id dell'emergenza già esistente
+            respondWithEmergencyId(ctx, HttpStatus.OK, existing.get()); // risponde con l'id dell'emergenza già esistente
         } else { // altrimenti è una nuova emergenza
-            respondWithEmergencyId(ctx, 201, createEmergency(request)); // risponde con l'id della nuova emergenza
+            respondWithEmergencyId(ctx, HttpStatus.CREATED, createEmergency(request)); // risponde con l'id della nuova emergenza
         }
     }
 

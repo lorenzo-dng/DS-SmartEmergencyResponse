@@ -1,6 +1,5 @@
 package integration.communication;
 
-import communication.NeighborHealth;
 import communication.handoff.ArrivedOnScene;
 import communication.handoff.InterventionCompleted;
 import communication.handoff.NodeClient;
@@ -16,7 +15,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -64,7 +62,7 @@ public class NodeClientTest {
     }
 
     private NodeClient clientFor(int port) {
-        return new NodeClient(vertx, zoneId -> "localhost:" + port, new NeighborHealth(Set.of(PEER_ZONE)), REQUEST_TIMEOUT_MS, RETRY_INTERVAL_MS);
+        return new NodeClient(vertx, zoneId -> "localhost:" + port, REQUEST_TIMEOUT_MS, RETRY_INTERVAL_MS);
     }
 
     @Test

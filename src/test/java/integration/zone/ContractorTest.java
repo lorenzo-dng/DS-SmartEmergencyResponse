@@ -71,7 +71,7 @@ public class ContractorTest {
 
     // crea un veicolo della polizia a una certa distanza dall'emergenza
     private Vehicle createPoliceVehicle(String id, double distanceKm) {
-        Vehicle vehicle = new Vehicle(new VehicleId(id), VehicleCategory.POLICE, ZoneStateFactory.ZONE_ID, kmNorthOf(EMERGENCY_POSITION, distanceKm), Vehicle.MAX_BATTERY_LEVEL);
+        Vehicle vehicle = new Vehicle(new VehicleId(id), VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, distanceKm));
         zoneState.addVehicle(vehicle);
         return vehicle;
     }

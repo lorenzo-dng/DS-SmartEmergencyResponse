@@ -1,6 +1,5 @@
 package integration.testkit;
 
-import communication.NeighborHealth;
 import communication.contractnet.ContractNetNodeClient;
 import domain.zone.ZoneId;
 import io.vertx.core.Vertx;
@@ -24,14 +23,12 @@ public final class TestNode {
     private final Vertx vertx;
     private final int port;
     private final ZoneState zoneState;
-    private final FakeNodeClient nodeClient;
     private final NodeServer server;
 
-    private TestNode(Vertx vertx, int port, ZoneState zoneState, FakeNodeClient nodeClient, NodeServer server) {
+    private TestNode(Vertx vertx, int port, ZoneState zoneState, NodeServer server) {
         this.vertx = vertx;
         this.port = port;
         this.zoneState = zoneState;
-        this.nodeClient = nodeClient;
         this.server = server;
     }
 
@@ -47,9 +44,9 @@ public final class TestNode {
         VehicleRepository vehicleRepository = new VehicleRepository(new SqliteDatabase(dbFile.toString()));
         Contractor contractor = new Contractor(zoneState, vehicleRepository, vertx, reservationTimeoutMs);
         VehicleLifecycleManager lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, nodeClient);
-        ContractNetNodeClient contractNetClient = new ContractNetNodeClient(vertx, neighborId -> "unused", new NeighborHealth(Set.of()), UNUSED_TIMEOUT_MS);
+        ContractNetNodeClient contractNetClient = new ContractNetNodeClient(vertx, neighborId -> "unused", UNUSED_TIMEOUT_MS);
         EmergencyDispatcher dispatcher = new EmergencyDispatcher(zoneState, contractNetClient, Set.of());
-        return new TestNode(vertx, port, zoneState, nodeClient, new NodeServer(port, zoneState, contractor, lifecycleManager, dispatcher));
+        return new TestNode(vertx, port, zoneState, new NodeServer(port, zoneState, contractor, lifecycleManager, dispatcher));
     }
 
     // avvia il server HTTP
@@ -65,7 +62,4 @@ public final class TestNode {
         return zoneState;
     }
 
-    public FakeNodeClient nodeClient() {
-        return nodeClient;
-    }
 }

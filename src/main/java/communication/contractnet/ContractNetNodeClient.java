@@ -1,6 +1,7 @@
 package communication.contractnet;
 
-import communication.NeighborHealth;
+import communication.common.HttpStatus;
+import communication.common.Routes;
 import domain.zone.ZoneId;
 import io.vertx.core.Future;
 import io.vertx.core.Vertx;
@@ -17,14 +18,12 @@ import java.util.stream.Collectors;
 public class ContractNetNodeClient {
 
     private final WebClient webClient; // contiene il client http
-    private final NeighborHealth neighborHealth;
     private final Function<ZoneId, String> addressResolver; // riferimento al metodo addressFor in NodeConfig (zoneId -> stringa)
     private final int timeoutMs; // timeout che stabilisce quanto tempo aspettare una risposta
 
-    public ContractNetNodeClient(Vertx vertx, Function<ZoneId, String> addressResolver, NeighborHealth neighborHealth, int timeoutMs) {
+    public ContractNetNodeClient(Vertx vertx, Function<ZoneId, String> addressResolver, int timeoutMs) {
         this.webClient = WebClient.create(vertx, new WebClientOptions().setConnectTimeout(timeoutMs)); // crea il client
         this.addressResolver = addressResolver;
-        this.neighborHealth = neighborHealth;
         this.timeoutMs = timeoutMs;
     }
 
@@ -47,14 +46,12 @@ public class ContractNetNodeClient {
     // invia una richiesta (CallForProposal) a una zona vicina e recupera la risposta (ProposalSubmission)
     private Future<Optional<ProposalSubmission>> requestProposal(ZoneId neighborId, CallForProposal cfp) {
         String address = addressResolver.apply(neighborId); // recupera l'indirizzo della zona vicina (tramite il suo id)
-        return webClient.postAbs("http://" + address + "/contract-net/call-for-proposal").timeout(timeoutMs).sendJsonObject(cfp.toJson()) // invia una richiesta http POST alla zona vicina
-                .onSuccess(response -> neighborHealth.markReachable(neighborId)) // se riceve una risposta (qualunque codice), contrassegna il vicino come raggiungibile
-                .onFailure(err -> neighborHealth.markUnreachable(neighborId)) // se non riceve la risposta entro il timeout (o presenta errori), contrassegna il vicino come non raggiungibile
+        return webClient.postAbs("http://" + address + Routes.CALL_FOR_PROPOSAL).timeout(timeoutMs).sendJsonObject(cfp.toJson()) // invia una richiesta http POST alla zona vicina
                 .compose(response -> { // se riceve la risposta
-                    if (response.statusCode() == 200) { // il contractor ha inviato una proposta
+                    if (response.statusCode() == HttpStatus.OK) { // il contractor ha inviato una proposta
                         return Future.succeededFuture(Optional.of(ProposalSubmission.fromJson(response.bodyAsJsonObject()))); // restituisce un optional con la proposta
                     }
-                    if (response.statusCode() == 204) {
+                    if (response.statusCode() == HttpStatus.NO_CONTENT) {
                         return Future.succeededFuture(Optional.empty()); // restituisce un optional empty, a indicare che la risposta è avvenuta con successo ma con codice 204
                     }
                     return Future.failedFuture("Unexpected status " + response.statusCode() + " from zone " + neighborId.value()); // qualunque altro codice è un fallimento: la proposta non viene considerata
@@ -64,9 +61,7 @@ public class ContractNetNodeClient {
     // invia l'esito conclusivo della negoziazione a un contractor
     public Future<Void> sendResolution(ContractResolution resolution, ZoneId contractorId) {
         String address = addressResolver.apply(contractorId);
-        return webClient.postAbs("http://" + address + "/contract-net/resolution").timeout(timeoutMs).sendJsonObject(resolution.toJson())
-                .onSuccess(response -> neighborHealth.markReachable(contractorId))
-                .onFailure(err -> neighborHealth.markUnreachable(contractorId))
-                .compose(response -> response.statusCode() >= 200 && response.statusCode() < 300 ? Future.succeededFuture() : Future.failedFuture("Unexpected status " + response.statusCode() + " from zone " + contractorId.value() + " for the resolution"));
+        return webClient.postAbs("http://" + address + Routes.RESOLUTION).timeout(timeoutMs).sendJsonObject(resolution.toJson())
+                .compose(response -> HttpStatus.isSuccess(response.statusCode()) ? Future.succeededFuture() : Future.failedFuture("Unexpected status " + response.statusCode() + " from zone " + contractorId.value() + " for the resolution"));
     }
 }

@@ -24,8 +24,10 @@ public class Contractor {
     private final VehicleRepository vehicleRepository;
     private final Vertx vertx;
     private final int reservationTimeoutMs; // dopo questo tempo senza esito dall'initiator, i veicoli prenotati tornano liberi
-    private final Map<NegotiationKey, List<VehicleId>> pendingReservations; // veicoli prenotati per una negoziazione, in attesa dell'esito
-    private final Map<NegotiationKey, Position> pendingEmergencyPositions; // posizione dell'emergenza di una negoziazione, per far partire i veicoli confermati
+    private final Map<NegotiationKey, PendingReservation> pendingReservations; // veicoli prenotati per una negoziazione, in attesa dell'esito
+
+    private record PendingReservation(List<VehicleId> vehicleIds, Position emergencyPosition) {
+    } // chiave che unisce i veicoli prenotati e la posizione dell'emergenza di una zona vicina
 
     /*
     chiave per distinguere le richieste di veicoli su una stessa emergenza (un'emergenza può richiedere diverse categorie di veicoli)
@@ -33,7 +35,8 @@ public class Contractor {
         - senza id emergenza, una seconda richiesta della stessa categoria ma per un'emergenza separata sovrascriverebbe i veicoli pending dell'emergenza precedente
         - senza categoria, una seconda richiesta di una categoria diversa della stessa emergenza sovrascriverebbe i veicoli pending della categoria precedente
     */
-    private record NegotiationKey(EmergencyId emergencyId, VehicleCategory category) {}
+    private record NegotiationKey(EmergencyId emergencyId, VehicleCategory category) {
+    }
 
     public Contractor(ZoneState zoneState, VehicleRepository vehicleRepository, Vertx vertx, int reservationTimeoutMs) {
         this.zoneState = zoneState;
@@ -41,7 +44,6 @@ public class Contractor {
         this.vertx = vertx;
         this.reservationTimeoutMs = reservationTimeoutMs;
         this.pendingReservations = new HashMap<>();
-        this.pendingEmergencyPositions = new HashMap<>();
     }
 
     // call for proposal -> propose: cerca i veicoli disponibili più vicini della categoria richiesta, li prenota temporaneamente e risponde con una ProposalSubmission
@@ -58,10 +60,9 @@ public class Contractor {
     // contract resolution -> accept/reject: i veicoli confermati vengono attivati, tutti gli altri riservati per questa emergenza vengono rilasciati
     public ResolutionOutcome resolve(ContractResolution resolution) {
         NegotiationKey key = new NegotiationKey(resolution.emergencyId(), resolution.category());
-        Optional<List<VehicleId>> allReserved = Optional.ofNullable(pendingReservations.remove(key)); // veicoli riservati per questa negoziazione
-        Optional<Position> emergencyPosition = Optional.ofNullable(pendingEmergencyPositions.remove(key)); // prende la posizione dell'emergenza di destinazione
-        if (allReserved.isPresent()) { // se la prenotazione esiste ancora (se l'initiator comunica entro il timer)
-            applyResolution(resolution, allReserved.get(), emergencyPosition); // attiva i veicoli confermati verso la posizione dell'emergenza
+        PendingReservation reservation = pendingReservations.remove(key); // null se la prenotazione è scaduta o già gestita
+        if (reservation != null) { // se la prenotazione esiste ancora (se l'initiator comunica entro il timer)
+            applyResolution(resolution, reservation); // attiva i veicoli confermati verso la posizione dell'emergenza
             return ResolutionOutcome.ACTIVATED;
         }
         if (isAlreadyActivated(resolution)) { // se la conferma era già stata elaborata, oppure non è stato confermato nessun veicolo
@@ -77,18 +78,15 @@ public class Contractor {
         return available.stream()
                 .filter(vehicle -> isEligible(vehicle, cfp))
                 .sorted(Comparator.comparingDouble((Vehicle vehicle) -> GeoUtils.haversine(vehicle.getPosition(), cfp.emergencyPosition())) // ordina per distanza crescente (in km) dall'emergenza
-                        .thenComparing(Comparator.comparingDouble(Vehicle::getBatteryLevel).reversed()) // a parità di distanza (stesso nodo): criterio secondario, maggiore batteria residua
                         .thenComparingInt(vehicle -> vehicle.getId().value().hashCode())) // tie-breaker finale in caso di parità totale
                 .limit(cfp.requiredCount()) // prende i veicoli nel numero richiesto
                 .toList();
     }
 
-    // verifica se un veicolo è idoneo: ha batteria sufficiente per raggiungere l'emergenza (sola andata) e, se richiesto (cfp.strictDistanceLimit()), la raggiunge entro la soglia di distanza
+    // verifica se un veicolo è idoneo a essere selezionato per l'emergenza: se richiesto (cfp.strictDistanceLimit()), la raggiunge entro la soglia di distanza
     private boolean isEligible(Vehicle vehicle, CallForProposal cfp) {
         double distance = GeoUtils.haversine(vehicle.getPosition(), cfp.emergencyPosition());
-        boolean batteryOk = vehicle.getBatteryLevel() >= GeoUtils.estimatedBatteryConsumptionPercent(distance, cfp.requiredVehicleCategory());
-        boolean distanceOk = !cfp.strictDistanceLimit() || GeoUtils.estimatedArrivalMinutes(distance, cfp.requiredVehicleCategory()) <= AssignmentCosts.TOO_FAR_THRESHOLD_MIN;
-        return batteryOk && distanceOk;
+        return !cfp.strictDistanceLimit() || GeoUtils.estimatedArrivalMinutes(distance, cfp.requiredVehicleCategory()) <= AssignmentCosts.TOO_FAR_THRESHOLD_MIN;
     }
 
     // prenota i veicoli scelti (RESERVED), registra la prenotazione e la posizione dell'emergenza (utili per resolve) e avvia il timer di sicurezza; restituisce le offerte da inviare all'initiator
@@ -98,12 +96,11 @@ public class Contractor {
         for (Vehicle vehicle : selected) { // per ogni veicolo della lista ottenuta
             vehicle.setStatus(VehicleStatus.RESERVED);
             double distance = GeoUtils.haversine(vehicle.getPosition(), cfp.emergencyPosition()); // calcola la distanza rispetto all'emergenza
-            offers.add(new VehicleOffer(vehicle.getId(), distance, vehicle.getBatteryLevel())); // aggiunge informazioni (id veicolo + distanza + batteria) a una lista
+            offers.add(new VehicleOffer(vehicle.getId(), distance)); // aggiunge informazioni (id veicolo + distanza) a una lista
             reservedIds.add(vehicle.getId()); // aggiunge l'id del veicolo alla lista dedicata
         }
         NegotiationKey key = new NegotiationKey(cfp.emergencyId(), cfp.requiredVehicleCategory());
-        pendingReservations.put(key, reservedIds); // aggiunge il veicolo alla lista dei veicoli riservati
-        pendingEmergencyPositions.put(key, cfp.emergencyPosition()); // memorizza la posizione dell'emergenza
+        pendingReservations.put(key, new PendingReservation(reservedIds, cfp.emergencyPosition())); // aggiunge il veicolo alla lista dei veicoli riservati
         scheduleReservationTimeout(key); // avvia il timer di sicurezza
         return offers;
     }
@@ -111,25 +108,24 @@ public class Contractor {
     // gestione del timeout: l'initiator è crashato/irraggiungibile, quindi i veicoli prenotati tornano liberi
     private void scheduleReservationTimeout(NegotiationKey key) {
         vertx.setTimer(reservationTimeoutMs, timerId -> { // se il timer è trascorso
-            Optional<List<VehicleId>> timedOut = Optional.ofNullable(pendingReservations.remove(key)); // rimuove i veicoli prenotati (se non gia rimossi da un ContractResolution precedente)
-            pendingEmergencyPositions.remove(key);
-            timedOut.ifPresent(vehicleIds -> { // se esistevano veicoli riservati
-                for (VehicleId vehicleId : vehicleIds) { // scorre tutti i veicoli (di una specifica categoria) che erano riservati per questa emergenza
+            PendingReservation expired = pendingReservations.remove(key); // rimuove i veicoli prenotati (se non gia rimossi da un ContractResolution precedente)
+            if (expired != null) { // se esistevano veicoli riservati
+                for (VehicleId vehicleId : expired.vehicleIds()) { // scorre tutti i veicoli (di una specifica categoria) che erano riservati per questa emergenza
                     zoneState.getVehicle(vehicleId).setStatus(VehicleStatus.AVAILABLE); // li libera
                 }
-                System.out.println("Reservation timed out for emergency " + key.emergencyId().value() + " (" + key.category() + "): released " + vehicleIds.size() + " vehicle(s), initiator presumed unreachable"); // log informativo, utile per demo/debug
-            });
+                System.out.println("Reservation timed out for emergency " + key.emergencyId().value() + " (" + key.category() + "): released " + expired.vehicleIds().size() + " vehicle(s), initiator presumed unreachable"); // log informativo, utile per demo/debug
+            }
         });
     }
 
     // attiva i veicoli confermati e rilascia gli altri veicoli riservati
-    private void applyResolution(ContractResolution resolution, List<VehicleId> reservedIds, Optional<Position> emergencyPosition) {
-        for (VehicleId vehicleId : reservedIds) { // per ogni veicolo
+    private void applyResolution(ContractResolution resolution, PendingReservation reservation) {
+        for (VehicleId vehicleId : reservation.vehicleIds()) { // per ogni veicolo
             Vehicle vehicle = zoneState.getVehicle(vehicleId);
             if (resolution.confirmedVehicleIds().contains(vehicleId)) { // se il veicolo è stato confermato
-                Position destination = emergencyPosition.orElseThrow(() -> new IllegalStateException("Missing emergency position for confirmed vehicle: " + vehicleId.value()));
+                Position destination = reservation.emergencyPosition();
                 ActiveLoan loan = new ActiveLoan(resolution.emergencyId(), resolution.requesterZoneId(), resolution.category());
-                vehicleRepository.save(vehicleId, VehicleStatus.EN_ROUTE, vehicle.getPosition(), destination, vehicle.getBatteryLevel(), loan, null, null); // salva il checkpoint del veicolo con l'informazione del prestito nel db, così da ripristinarlo in caso di crash
+                vehicleRepository.save(vehicleId, VehicleStatus.EN_ROUTE, vehicle.getPosition(), destination, loan, null, null); // salva il checkpoint del veicolo con l'informazione del prestito nel db, così da ripristinarlo in caso di crash
                 vehicle.setStatus(VehicleStatus.EN_ROUTE);
                 vehicle.setDestination(destination);
                 zoneState.addActiveLoan(vehicleId, resolution.emergencyId(), resolution.requesterZoneId(), resolution.category()); // salva l'attivazione del prestito

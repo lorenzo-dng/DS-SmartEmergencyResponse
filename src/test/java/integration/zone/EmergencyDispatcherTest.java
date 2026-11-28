@@ -44,7 +44,6 @@ public class EmergencyDispatcherTest {
     private static final double CLOSE_OFFER_KM = 3.0; // distanza dell'offerta più vicina dall'emergenza
     private static final double DISTANT_OFFER_KM = 5.0; // distanza dell'offerta più lontana dall'emergenza
     private static final double BEYOND_TOO_FAR_KM = 12.0; // distanza troppo lontana del veicolo locale dall'emergenza
-    private static final double OFFERED_BATTERY = 90.0;
     private static final int OFFERED_FLEET_COUNT = 1;
 
     @TempDir
@@ -82,12 +81,12 @@ public class EmergencyDispatcherTest {
 
     // offerta di un veicolo
     private ProposalSubmission offer(ZoneId contractor, VehicleId vehicleId, double distanceKm) {
-        return new ProposalSubmission(EMERGENCY_ID, VehicleCategory.POLICE, contractor, List.of(new VehicleOffer(vehicleId, distanceKm, OFFERED_BATTERY)), OFFERED_FLEET_COUNT);
+        return new ProposalSubmission(EMERGENCY_ID, VehicleCategory.POLICE, contractor, List.of(new VehicleOffer(vehicleId, distanceKm)), OFFERED_FLEET_COUNT);
     }
 
     // veicolo locale troppo lontano per un'emergenza HIGH: la fase 1 lo tiene come backup
     private Vehicle localVehicleBeyondTooFar() {
-        Vehicle vehicle = new Vehicle(new VehicleId("local"), VehicleCategory.POLICE, ZoneStateFactory.ZONE_ID, kmNorthOf(EMERGENCY_POSITION, BEYOND_TOO_FAR_KM), Vehicle.MAX_BATTERY_LEVEL);
+        Vehicle vehicle = new Vehicle(new VehicleId("local"), VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, BEYOND_TOO_FAR_KM));
         zoneState.addVehicle(vehicle);
         return vehicle;
     }

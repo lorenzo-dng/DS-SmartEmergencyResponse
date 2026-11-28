@@ -1,6 +1,5 @@
 package integration.testkit;
 
-import communication.NeighborHealth;
 import communication.contractnet.CallForProposal;
 import communication.contractnet.ContractNetNodeClient;
 import communication.contractnet.ContractResolution;
@@ -20,7 +19,7 @@ public class FakeContractNetNodeClient extends ContractNetNodeClient {
     private final Map<ZoneId, ContractResolution> resolutions = new LinkedHashMap<>();
 
     public FakeContractNetNodeClient(Vertx vertx) {
-        super(vertx, zoneId -> "unused", new NeighborHealth(Set.of()), UNUSED_TIMEOUT_MS);
+        super(vertx, zoneId -> "unused", UNUSED_TIMEOUT_MS);
     }
 
     // proposte che i vicini restituiranno a ogni CallForProposal

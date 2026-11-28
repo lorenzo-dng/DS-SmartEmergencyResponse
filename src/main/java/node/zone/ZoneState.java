@@ -264,7 +264,7 @@ public class ZoneState {
             double[][] costMatrix = AssignmentCosts.buildAssignmentMatrix(availableVehicles, slots, category); // costruisce una matrice dei costi associando ogni veicolo disponibile a ogni slot dell'emergenza
             int[] assignment = BipartiteMatching.solve(costMatrix); // applica l'algoritmo ungherese di minimizzazione pesata per gravita
             for (int i = 0; i < assignment.length; i++) { // scorre tutto l'array
-                if (assignment[i] != -1 && AssignmentCosts.isFeasible(costMatrix[i][assignment[i]])) { // se il veicolo i è stato assegnato a uno slot, e quello slot ha un costo accettabile
+                if (assignment[i] != -1) { // se il veicolo i è stato assegnato a uno slot
                     Vehicle vehicle = availableVehicles.get(i); // recupera il veicolo corrispondente alla riga i dalla matrice dei costi
                     Emergency emergency = slots.get(assignment[i]); // recupera lo slot (sarebbe il riferimento all'emergenza stessa) corrispondente al veicolo assegnato
                     double distanceKm = GeoUtils.haversine(vehicle.getPosition(), emergency.getPosition());
@@ -306,7 +306,7 @@ public class ZoneState {
         vehicle.setStatus(VehicleStatus.EN_ROUTE);
         vehicle.setDestination(emergency.getPosition());
         emergency.addAssignedVehicle(VehicleAssignment.of(vehicle));
-        saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), emergency.getPosition(), vehicle.getBatteryLevel(), null, null, null, emergency);
+        saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), emergency.getPosition(), null, null, null, emergency);
     }
 
     // recupera i veicoli liberi di una specifica categoria
@@ -355,9 +355,9 @@ public class ZoneState {
     }
 
     // salva il checkpoint di un veicolo e lo stato delle emergenze coinvolte quando un veicolo locale cambia assegnazione (necessario per evitare info incoerenti tra veicoli ed emergenze in caso di crash)
-    public void saveVehicleAndEmergencies(VehicleId vehicleId, VehicleStatus status, Position position, Position destination, double batteryLevel, ActiveLoan loan, Long onSceneStartedAtMillis, Long onSceneDeadlineMillis, Emergency... changedEmergencies) {
+    public void saveVehicleAndEmergencies(VehicleId vehicleId, VehicleStatus status, Position position, Position destination, ActiveLoan loan, Long onSceneStartedAtMillis, Long onSceneDeadlineMillis, Emergency... changedEmergencies) {
         database.inTransaction(conn -> {
-            vehicleRepository.save(conn, vehicleId, status, position, destination, batteryLevel, loan, onSceneStartedAtMillis, onSceneDeadlineMillis);
+            vehicleRepository.save(conn, vehicleId, status, position, destination, loan, onSceneStartedAtMillis, onSceneDeadlineMillis);
             for (Emergency emergency : changedEmergencies) {
                 writeEmergency(conn, emergency);
             }
@@ -399,7 +399,7 @@ public class ZoneState {
         previousEmergency.removeAssignedVehicle(vehicle.getId()); // rimuove il veicolo dalla precedente emergenza (che torna nel pool)
         vehicle.setDestination(newEmergency.getPosition()); // imposta la posizione della nuova emergenza come nuova destinazione
         newEmergency.addAssignedVehicle(VehicleAssignment.of(vehicle)); // assegna il veicolo alla nuova emergenza
-        saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), newEmergency.getPosition(), vehicle.getBatteryLevel(), null, null, null, previousEmergency, newEmergency); // salva il checkpoint del veicolo e l'emergenza, così da ripristinarli in caso di crash
+        saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), newEmergency.getPosition(), null, null, null, previousEmergency, newEmergency); // salva il checkpoint del veicolo e l'emergenza, così da ripristinarli in caso di crash
     }
 
     // recupera i veicoli EN_ROUTE della categoria che possono essere dirottati verso un'altra emergenza
@@ -476,7 +476,7 @@ public class ZoneState {
                 vehicle.setStatus(VehicleStatus.EN_ROUTE);
                 vehicle.setDestination(emergency.getPosition());
                 emergency.addAssignedVehicle(VehicleAssignment.of(vehicle));
-                saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), emergency.getPosition(), vehicle.getBatteryLevel(), null, null, null, emergency); // salva il checkpoint del veicolo e l'emergenza, così da ripristinarli in caso di crash
+                saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), emergency.getPosition(), null, null, null, emergency); // salva il checkpoint del veicolo e l'emergenza, così da ripristinarli in caso di crash
             }
         }
     }
@@ -610,7 +610,7 @@ public class ZoneState {
             for (VehicleId vehicleId : arrived) { // per ogni veicolo arrivato sull'emergenza
                 Vehicle vehicle = vehicles.get(vehicleId);
                 if (vehicle != null) {
-                    vehicleRepository.save(conn, vehicleId, VehicleStatus.ON_SCENE, vehicle.getPosition(), null, vehicle.getBatteryLevel(), null, onSceneStartedAtOf.apply(vehicleId), deadlineMillis);
+                    vehicleRepository.save(conn, vehicleId, VehicleStatus.ON_SCENE, vehicle.getPosition(), null, null, onSceneStartedAtOf.apply(vehicleId), deadlineMillis);
                 }
             }
             writeEmergency(conn, emergency); // aggiorna le informazioni dell'emergenza nel db

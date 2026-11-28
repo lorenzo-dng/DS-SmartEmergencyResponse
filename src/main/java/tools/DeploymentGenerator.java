@@ -14,7 +14,11 @@ public class DeploymentGenerator {
 
     private static final Path CITIES_FILE = Path.of("cities.json"); // elenco delle città
     private static final int NODE_PORT = 8080; // porta interna di ogni nodo (serve per la comunicazione tra nodi)
-    private static final int FIRST_HOST_PORT = 9000; // porta esterna del primo nodo (serve per usare l'app da un host)
+    private static final int FIRST_HOST_PORT = 9000; // porta esterna del container del primo nodo (serve per usare l'app da un host)
+    private static final int GUI_INTERNAL_PORT = 80; // porta interna del container della GUI (serve per la comunicazione con la gui)
+    private static final int GUI_HOST_PORT = 8000; // porta esterna della GUI (serve per accedere alla gui)
+    private static final String GUI_SERVICE_NAME = "gui"; // nome del servizio docker che serve la GUI e fa da proxy verso i nodi
+    private static final String GUI_IMAGE_NAME = "nginx:alpine"; // nome dell'immagine docker del server web della GUI
     private static final String IMAGE_NAME = "ser-node"; // nome dell'immagine docker associato a tutti i container docker dei nodi
     private static final double BASE_MARGIN = 0.1; // le basi dei veicoli distano dai bordi della zona di almeno il 10% della dimensione della zona
     private record MapBounds(double latMin, double latMax, double lonMin, double lonMax) {} // limiti della mappa
@@ -151,10 +155,11 @@ public class DeploymentGenerator {
         for (int row = 0; row < city.rows; row++) { // per ogni riga della griglia
             for (int col = 0; col < city.cols; col++) { // per ogni colonna della griglia
                 String zoneId = ZoneGridFactory.zoneIdOf(row, col).value(); // ottiene l'id della zona corrente
-                services.append(serviceYaml(zoneId, row, col, FIRST_HOST_PORT + row * city.cols + col, city));
+                services.append(serviceYaml(zoneId, row, col, hostPortOf(row, col, city), city));
                 volumes.append("  ").append(zoneId).append("-data:\n"); // popola volumes con il nome della zona
             }
         }
+        services.append(guiServiceYaml()); // aggiunge il servizio della GUI
         return services.append(volumes).toString();
     }
 
@@ -183,6 +188,19 @@ public class DeploymentGenerator {
                 "      - " + zoneId + "-data:/data\n";
     }
 
+    // genera il servizio della gui
+    private static String guiServiceYaml() {
+        return "  " + GUI_SERVICE_NAME + ":\n" +
+                "    image: " + GUI_IMAGE_NAME + "\n" +
+                "    ports:\n" +
+                "      - \"" + GUI_HOST_PORT + ":" + GUI_INTERNAL_PORT + "\"\n" +
+                "    volumes:\n" +
+                "      - ./gui:/usr/share/nginx/html:ro\n" +
+                "      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro\n" +
+                "      - ./grid.json:/config/grid.json:ro\n" +
+                "      - ./vehicles.json:/config/vehicles.json:ro\n";
+    }
+
     // genera i parametri della griglia per la gui
     private static String gridJson(City city) {
         MapBounds map = city.bounds;
@@ -193,10 +211,9 @@ public class DeploymentGenerator {
                 crea un oggetto JSON con:
                     - id della zona
                     - coordinate della zona nella griglia (row e col)
-                    - porta sull'host a cui la GUI dovrà connettersi per parlare con quel nodo
+                    - porta sull'host a cui si connettono gli strumenti esterni al compose (ad esempio i test di sistema)
                  */
-                zones.add(String.format(Locale.ROOT, "    {\"id\": \"%s\", \"row\": %d, \"col\": %d, \"port\": %d}", ZoneGridFactory.zoneIdOf(row, col).value(), row, col, FIRST_HOST_PORT + row * city.cols + col));
-            }
+                zones.add(String.format(Locale.ROOT, "    {\"id\": \"%s\", \"row\": %d, \"col\": %d, \"port\": %d}", ZoneGridFactory.zoneIdOf(row, col).value(), row, col, hostPortOf(row, col, city)));            }
         }
         /*
         costruisce un oggetto JSON finale della griglia con:
@@ -205,5 +222,10 @@ public class DeploymentGenerator {
             - l'array "zones" contenente tutti gli oggetti creati
         */
         return String.format(Locale.ROOT, "{\n  \"mapLatMin\": %.6f,\n  \"mapLatMax\": %.6f,\n  \"mapLonMin\": %.6f,\n  \"mapLonMax\": %.6f,\n  \"rows\": %d,\n  \"cols\": %d,\n  \"zones\": [\n%s\n  ]\n}\n", map.latMin(), map.latMax(), map.lonMin(), map.lonMax(), city.rows, city.cols, String.join(",\n", zones));
+    }
+
+    // porta esterna del nodo della zona indicata
+    private static int hostPortOf(int row, int col, City city) {
+        return FIRST_HOST_PORT + row * city.cols + col;
     }
 }

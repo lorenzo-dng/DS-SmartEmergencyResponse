@@ -80,6 +80,15 @@ services:
     volumes:
       - ./vehicles.json:/config/vehicles.json:ro
       - zone-1-1-data:/data
+  gui:
+    image: nginx:alpine
+    ports:
+      - "8000:80"
+    volumes:
+      - ./gui:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./grid.json:/config/grid.json:ro
+      - ./vehicles.json:/config/vehicles.json:ro
 volumes:
   zone-0-0-data:
   zone-0-1-data:

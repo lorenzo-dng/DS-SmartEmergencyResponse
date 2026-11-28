@@ -1,6 +1,5 @@
 package node;
 
-import communication.NeighborHealth;
 import communication.contractnet.ContractNetNodeClient;
 import communication.handoff.NodeClient;
 import domain.zone.Zone;
@@ -42,9 +41,8 @@ public class Main {
 
         Vertx vertx = Vertx.vertx();
 
-        NeighborHealth neighborHealth = new NeighborHealth(myZone.getNeighbors());
-        NodeClient client = new NodeClient(vertx, config::addressFor, neighborHealth, config.neighborTimeoutMs(), config.handoffRetryIntervalMs());
-        ContractNetNodeClient contractNetClient = new ContractNetNodeClient(vertx, config::addressFor, neighborHealth, config.neighborTimeoutMs());
+        NodeClient client = new NodeClient(vertx, config::addressFor, config.neighborTimeoutMs(), config.handoffRetryIntervalMs());
+        ContractNetNodeClient contractNetClient = new ContractNetNodeClient(vertx, config::addressFor, config.neighborTimeoutMs());
         EmergencyDispatcher emergencyDispatcher = new EmergencyDispatcher(zoneState, contractNetClient, myZone.getNeighbors());
         VehicleLifecycleManager lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, client);
 

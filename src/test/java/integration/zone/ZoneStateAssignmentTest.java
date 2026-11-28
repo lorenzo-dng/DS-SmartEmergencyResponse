@@ -31,7 +31,6 @@ public class ZoneStateAssignmentTest {
     private static final double MODERATE_KM = 3.0;
     private static final double FAR_KM = 5.0;
     private static final double BEYOND_TOO_FAR_KM = 12.0; // distanza troppo lontana del veicolo locale dall'emergenza
-    private static final double LOW_BATTERY = 0.5;
 
     @TempDir
     Path tempDir;
@@ -50,8 +49,8 @@ public class ZoneStateAssignmentTest {
     }
 
     // crea un veicolo della polizia
-    private Vehicle createPoliceVehicle(String id, Position position, double batteryLevel) {
-        Vehicle vehicle = new Vehicle(new VehicleId(id), VehicleCategory.POLICE, ZoneStateFactory.ZONE_ID, position, batteryLevel);
+    private Vehicle createPoliceVehicle(String id, Position position) {
+        Vehicle vehicle = new Vehicle(new VehicleId(id), VehicleCategory.POLICE, position);
         zoneState.addVehicle(vehicle);
         return vehicle;
     }
@@ -68,8 +67,8 @@ public class ZoneStateAssignmentTest {
     @Test
     void twoVehiclesOneSlot_closestIsAssigned_otherStaysAvailable() {
         Emergency emergency = createOpenEmergency("e-1", Severity.HIGH, EMERGENCY_POSITION);
-        Vehicle nearVehicle = createPoliceVehicle("near", kmNorthOf(EMERGENCY_POSITION, NEAR_KM), Vehicle.MAX_BATTERY_LEVEL);
-        Vehicle farVehicle = createPoliceVehicle("far", kmNorthOf(EMERGENCY_POSITION, FAR_KM), Vehicle.MAX_BATTERY_LEVEL);
+        Vehicle nearVehicle = createPoliceVehicle("near", kmNorthOf(EMERGENCY_POSITION, NEAR_KM));
+        Vehicle farVehicle = createPoliceVehicle("far", kmNorthOf(EMERGENCY_POSITION, FAR_KM));
         zoneState.handleEmergency(emergency);
         assertEquals(VehicleStatus.EN_ROUTE, nearVehicle.getStatus());
         assertEquals(VehicleStatus.AVAILABLE, farVehicle.getStatus());
@@ -81,7 +80,7 @@ public class ZoneStateAssignmentTest {
         Position vehiclePosition = EMERGENCY_POSITION;
         Emergency emergencyLow = createOpenEmergency("e-low", Severity.LOW, kmNorthOf(vehiclePosition, NEAR_KM));
         Emergency emergencyHigh = createOpenEmergency("e-high", Severity.HIGH, kmNorthOf(vehiclePosition, -MODERATE_KM));
-        Vehicle vehicle = createPoliceVehicle("v1", vehiclePosition, Vehicle.MAX_BATTERY_LEVEL);
+        Vehicle vehicle = createPoliceVehicle("v1", vehiclePosition);
         zoneState.handleEmergency(emergencyHigh);
         assertEquals(List.of(VehicleAssignment.of(vehicle)), emergencyHigh.getAssignedVehicles());
         assertTrue(emergencyLow.getAssignedVehicles().isEmpty());
@@ -89,19 +88,9 @@ public class ZoneStateAssignmentTest {
     }
 
     @Test
-    void insufficientBattery_vehicleIsNotAssigned_categoryStaysUncovered() {
-        Emergency emergency = createOpenEmergency("e-1", Severity.MEDIUM, EMERGENCY_POSITION);
-        Vehicle vehicle = createPoliceVehicle("v1", kmNorthOf(EMERGENCY_POSITION, FAR_KM), LOW_BATTERY);
-        List<VehicleCategory> uncovered = zoneState.handleEmergency(emergency);
-        assertEquals(VehicleStatus.AVAILABLE, vehicle.getStatus());
-        assertTrue(emergency.getAssignedVehicles().isEmpty());
-        assertEquals(List.of(VehicleCategory.POLICE), uncovered);
-    }
-
-    @Test
     void highEmergency_vehicleBeyondTenMinutes_isHeldAsBackup() {
         Emergency emergency = createOpenEmergency("e-1", Severity.HIGH, EMERGENCY_POSITION);
-        Vehicle vehicle = createPoliceVehicle("v1", kmNorthOf(EMERGENCY_POSITION, BEYOND_TOO_FAR_KM), Vehicle.MAX_BATTERY_LEVEL);
+        Vehicle vehicle = createPoliceVehicle("v1", kmNorthOf(EMERGENCY_POSITION, BEYOND_TOO_FAR_KM));
         List<VehicleCategory> uncovered = zoneState.handleEmergency(emergency);
         assertEquals(VehicleStatus.RESERVED, vehicle.getStatus());
         assertTrue(emergency.getAssignedVehicles().isEmpty());
@@ -113,7 +102,7 @@ public class ZoneStateAssignmentTest {
     @Test
     void enRouteVehicle_isDivertedToMoreSevereEmergency() {
         Emergency emergencyLow = createOpenEmergency("e-low", Severity.LOW, EMERGENCY_POSITION);
-        Vehicle vehicle = createPoliceVehicle("v1", kmNorthOf(EMERGENCY_POSITION, FAR_KM), Vehicle.MAX_BATTERY_LEVEL);
+        Vehicle vehicle = createPoliceVehicle("v1", kmNorthOf(EMERGENCY_POSITION, FAR_KM));
         sendEnRoute(vehicle, emergencyLow);
         Emergency emergencyHigh = createOpenEmergency("e-high", Severity.HIGH, kmNorthOf(vehicle.getPosition(), NEAR_KM));
         zoneState.handleEmergency(emergencyHigh);
@@ -125,7 +114,7 @@ public class ZoneStateAssignmentTest {
     @Test
     void enRouteVehicle_isNotDivertedToEqualSeverityEmergency() {
         Emergency firstEmergencyHigh = createOpenEmergency("e-firstHigh", Severity.HIGH, EMERGENCY_POSITION);
-        Vehicle vehicle = createPoliceVehicle("v1", kmNorthOf(EMERGENCY_POSITION, FAR_KM), Vehicle.MAX_BATTERY_LEVEL);
+        Vehicle vehicle = createPoliceVehicle("v1", kmNorthOf(EMERGENCY_POSITION, FAR_KM));
         sendEnRoute(vehicle, firstEmergencyHigh);
         Emergency secondEmergencyHigh = createOpenEmergency("e-secondHigh", Severity.HIGH, kmNorthOf(vehicle.getPosition(), NEAR_KM));
         List<VehicleCategory> uncovered = zoneState.handleEmergency(secondEmergencyHigh);

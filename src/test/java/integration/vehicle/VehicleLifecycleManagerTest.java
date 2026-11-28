@@ -1,6 +1,5 @@
 package integration.vehicle;
 
-import communication.NeighborHealth;
 import communication.handoff.NodeClient;
 import domain.common.Position;
 import domain.emergency.*;
@@ -25,7 +24,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -61,7 +59,7 @@ public class VehicleLifecycleManagerTest {
         vertx = Vertx.vertx();
         zoneState = ZoneStateFactory.createZone(dbFile);
         VehicleRepository vehicleRepository = new VehicleRepository(new SqliteDatabase(dbFile.toString()));
-        NodeClient nodeClient = new NodeClient(vertx, zoneId -> "unused", new NeighborHealth(Set.of()), UNUSED_TIMEOUT_MS, UNUSED_RETRY_MS); // non viene usato, serve solo per il costruttore successivo
+        NodeClient nodeClient = new NodeClient(vertx, zoneId -> "unused", UNUSED_TIMEOUT_MS, UNUSED_RETRY_MS); // non viene usato, serve solo per il costruttore successivo
         lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, nodeClient);
     }
 
@@ -79,14 +77,14 @@ public class VehicleLifecycleManagerTest {
 
     // crea un veicolo della polizia
     private Vehicle createPoliceVehicle(Position basePosition) {
-        Vehicle vehicle = new Vehicle(new VehicleId("v1"), VehicleCategory.POLICE, ZoneStateFactory.ZONE_ID, basePosition, Vehicle.MAX_BATTERY_LEVEL);
+        Vehicle vehicle = new Vehicle(new VehicleId("v1"), VehicleCategory.POLICE, basePosition);
         zoneState.addVehicle(vehicle);
         return vehicle;
     }
 
     // checkpoint di un veicolo locale in viaggio verso l'emergenza
     private VehicleCheckpoint enRouteCheckpoint(Vehicle vehicle, Position position, long elapsedMs) {
-        return new VehicleCheckpoint(vehicle.getId(), VehicleStatus.EN_ROUTE, position, EMERGENCY_POSITION, Vehicle.MAX_BATTERY_LEVEL, System.currentTimeMillis() - elapsedMs, null, null, null, null);
+        return new VehicleCheckpoint(vehicle.getId(), VehicleStatus.EN_ROUTE, position, EMERGENCY_POSITION, System.currentTimeMillis() - elapsedMs, null, null, null, null);
     }
 
     // esegue l'azione sull'event loop di Vert.x, in modo che i timer impostati dall'azione partano solo quando l'azione è finita, quindi non possono interferire da un altro thread

@@ -1,6 +1,5 @@
 package integration.communication;
 
-import communication.NeighborHealth;
 import communication.contractnet.ContractNetNodeClient;
 import domain.common.Position;
 import domain.emergency.Emergency;
@@ -66,7 +65,7 @@ public class ContractNetNegotiationTest {
     // avvia un nodo contractor con un solo veicolo della polizia, a una certa distanza dall'emergenza nella zona dell'initiator
     private TestNode startContractor(ZoneId zone, VehicleId vehicleId, double distanceKm) throws Exception {
         TestNode node = TestNode.createNode(vertx, tempDir.resolve(zone.value() + ".db"), zone);
-        node.zoneState().addVehicle(new Vehicle(vehicleId, VehicleCategory.POLICE, zone, kmNorthOf(EMERGENCY_POSITION, distanceKm), Vehicle.MAX_BATTERY_LEVEL));
+        node.zoneState().addVehicle(new Vehicle(vehicleId, VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, distanceKm)));
         node.start();
         return node;
     }
@@ -75,7 +74,7 @@ public class ContractNetNegotiationTest {
     private EmergencyDispatcher createInitiator(ZoneState initiatorState, int closePort, int distantPort) throws IOException {
         Map<ZoneId, Integer> ports = Map.of(CLOSE_CONTRACTOR, closePort, DISTANT_CONTRACTOR, distantPort, UNREACHABLE_NEIGHBOR, FreePort.find());
         Set<ZoneId> neighbors = ports.keySet();
-        ContractNetNodeClient client = new ContractNetNodeClient(vertx, zone -> "localhost:" + ports.get(zone), new NeighborHealth(neighbors), NEIGHBOR_TIMEOUT_MS);
+        ContractNetNodeClient client = new ContractNetNodeClient(vertx, zone -> "localhost:" + ports.get(zone), NEIGHBOR_TIMEOUT_MS);
         return new EmergencyDispatcher(initiatorState, client, neighbors);
     }
 

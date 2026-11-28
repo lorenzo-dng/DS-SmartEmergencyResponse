@@ -30,7 +30,6 @@ public class VehicleRepository {
                 "lon REAL NOT NULL," +
                 "dest_lat REAL, " +
                 "dest_lon REAL," +
-                "battery_level REAL NOT NULL," +
                 "checkpoint_at INTEGER NOT NULL," +
                 "emergency_id TEXT, " +
                 "requester_zone_id TEXT," +
@@ -45,19 +44,18 @@ public class VehicleRepository {
     }
 
     // inserisce o aggiorna lo stato di un veicolo non AVAILABLE
-    public void save(VehicleId vehicleId, VehicleStatus status, Position position, Position destination, double batteryLevel, ActiveLoan loan, Long onSceneStartedAtMillis, Long onSceneDeadlineMillis) {
+    public void save(VehicleId vehicleId, VehicleStatus status, Position position, Position destination, ActiveLoan loan, Long onSceneStartedAtMillis, Long onSceneDeadlineMillis) {
         try (Connection conn = database.open()) {
-            save(conn, vehicleId, status, position, destination, batteryLevel, loan, onSceneStartedAtMillis, onSceneDeadlineMillis);
+            save(conn, vehicleId, status, position, destination, loan, onSceneStartedAtMillis, onSceneDeadlineMillis);
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to persist vehicle checkpoint: " + e.getMessage(), e);
         }
     }
 
-    public void save(Connection conn, VehicleId vehicleId, VehicleStatus status, Position startPosition, Position destination, double batteryLevel, ActiveLoan loan, Long onSceneStartedAtMillis, Long onSceneDeadlineMillis) throws SQLException {
-        // query sql
+    public void save(Connection conn, VehicleId vehicleId, VehicleStatus status, Position startPosition, Position destination, ActiveLoan loan, Long onSceneStartedAtMillis, Long onSceneDeadlineMillis) throws SQLException {
         String sql = "INSERT OR REPLACE INTO vehicle_checkpoints" +
-                "(vehicle_id, status, lat, lon, dest_lat, dest_lon, battery_level, checkpoint_at, emergency_id, requester_zone_id, on_scene_started_at, on_scene_deadline)" + // colonne
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"; // valori ancora da specificare (segnaposti)
+                "(vehicle_id, status, lat, lon, dest_lat, dest_lon, checkpoint_at, emergency_id, requester_zone_id, on_scene_started_at, on_scene_deadline)" +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"; // valori ancora da specificare (segnaposti)
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, vehicleId.value()); // riempie il primo segnaposto
             ps.setString(2, status.name());
@@ -70,24 +68,23 @@ public class VehicleRepository {
                 ps.setNull(5, Types.DOUBLE);
                 ps.setNull(6, Types.DOUBLE);
             }
-            ps.setDouble(7, batteryLevel);
-            ps.setLong(8, System.currentTimeMillis());
+            ps.setLong(7, System.currentTimeMillis());
             if (loan != null) {
-                ps.setString(9, loan.emergencyId().value());
-                ps.setString(10, loan.requesterZoneId().value());
+                ps.setString(8, loan.emergencyId().value());
+                ps.setString(9, loan.requesterZoneId().value());
             } else {
+                ps.setNull(8, Types.VARCHAR);
                 ps.setNull(9, Types.VARCHAR);
-                ps.setNull(10, Types.VARCHAR);
             }
             if (onSceneStartedAtMillis != null) {
-                ps.setLong(11, onSceneStartedAtMillis);
+                ps.setLong(10, onSceneStartedAtMillis);
             } else {
-                ps.setNull(11, Types.BIGINT);
+                ps.setNull(10, Types.BIGINT);
             }
             if (onSceneDeadlineMillis != null) {
-                ps.setLong(12, onSceneDeadlineMillis);
+                ps.setLong(11, onSceneDeadlineMillis);
             } else {
-                ps.setNull(12, Types.BIGINT);
+                ps.setNull(11, Types.BIGINT);
             }
             ps.executeUpdate();
         }
@@ -113,7 +110,7 @@ public class VehicleRepository {
     // ricarica tutti i checkpoint al riavvio del nodo dopo il crash
     public List<VehicleCheckpoint> loadAll() {
         List<VehicleCheckpoint> checkpoints = new ArrayList<>();
-        String sql = "SELECT vehicle_id, status, lat, lon, dest_lat, dest_lon, battery_level, checkpoint_at, emergency_id, requester_zone_id, on_scene_started_at, on_scene_deadline FROM vehicle_checkpoints"; // query sql
+        String sql = "SELECT vehicle_id, status, lat, lon, dest_lat, dest_lon, checkpoint_at, emergency_id, requester_zone_id, on_scene_started_at, on_scene_deadline FROM vehicle_checkpoints"; // query sql
         try (Connection conn = database.open();
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) { // esegue la query e restituisce i risultati delle colonne (righe)
@@ -137,7 +134,6 @@ public class VehicleRepository {
                         VehicleStatus.valueOf(rs.getString("status")),
                         new Position(rs.getDouble("lat"), rs.getDouble("lon")),
                         destination,
-                        rs.getDouble("battery_level"),
                         rs.getLong("checkpoint_at"),
                         emergencyId != null ? new EmergencyId(emergencyId) : null,
                         emergencyId != null ? new ZoneId(rs.getString("requester_zone_id")) : null,

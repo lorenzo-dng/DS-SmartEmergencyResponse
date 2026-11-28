@@ -73,7 +73,7 @@ public class NodeServerTest {
 
     // aggiunge al nodo un veicolo della polizia a una certa distanza dall'emergenza
     private Vehicle addPoliceVehicle(TestNode node, double distanceKm) {
-        Vehicle vehicle = new Vehicle(new VehicleId("v1"), VehicleCategory.POLICE, ZoneStateFactory.ZONE_ID, kmNorthOf(EMERGENCY_POSITION, distanceKm), Vehicle.MAX_BATTERY_LEVEL);
+        Vehicle vehicle = new Vehicle(new VehicleId("v1"), VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, distanceKm));
         node.zoneState().addVehicle(vehicle);
         return vehicle;
     }
