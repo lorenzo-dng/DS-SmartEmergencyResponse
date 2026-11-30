@@ -10,6 +10,8 @@ import domain.vehicle.VehicleId;
 import domain.zone.ZoneId;
 import io.vertx.core.Future;
 import node.persistence.BorrowedVehicleInfo;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -20,13 +22,12 @@ public class EmergencyDispatcher {
     private final ZoneState zoneState;
     private final ContractNetNodeClient contractNetClient;
     private final Set<ZoneId> neighbors;
-
     private record FlatOffer(ZoneId contractorZoneId, VehicleId vehicleId, double distanceKm,
                              int availableFleetCount) {
     } // utilizzato dall'initiator: rappresenta una singola offerta di veicolo proposta dal contractor
-
     private record ContractorCategory(ZoneId contractorZoneId, VehicleCategory category) {
     }// contractor e categoria dei veicoli presi in prestito
+    private static final Logger log = LoggerFactory.getLogger(EmergencyDispatcher.class);
 
     public EmergencyDispatcher(ZoneState zoneState, ContractNetNodeClient contractNetClient, Set<ZoneId> neighbors) {
         this.zoneState = zoneState;
@@ -54,6 +55,7 @@ public class EmergencyDispatcher {
         // altrimenti, esegue una richiesta cross-zona ai vicini
         boolean isHigh = emergency.getEffectiveSeverity() == Severity.HIGH;
         CallForProposal cfp = new CallForProposal(emergency.getId(), zoneState.getZoneId(), emergency.getPosition(), category, missing, isHigh);
+        log.info("Phase 3 for emergency {}: {} x {} still uncovered, asking neighbors", emergency.getId().value(), missing, category);
         return contractNetClient.callForProposals(cfp, neighbors).compose(submissions -> resolveAndConfirm(emergency, category, submissions)); // recupera tutte le risposte e le risolve
     }
 
@@ -72,6 +74,7 @@ public class EmergencyDispatcher {
             Set<VehicleId> selectedIds = new HashSet<>();
             for (FlatOffer offer : selectClosestOffers(submissions, stillMissing)) { // per ogni offerta di veicolo
                 zoneState.addBorrowedVehicle(offer.vehicleId(), emergency.getId(), category, offer.contractorZoneId());
+                log.info("Vehicle {} borrowed from zone {} for emergency {}", offer.vehicleId().value(), offer.contractorZoneId().value(), emergency.getId().value());
                 emergency.addAssignedVehicle(new VehicleAssignment(offer.vehicleId(), category)); // aggiunge il veicolo tra quelli assegnati all'emergenza
                 selectedIds.add(offer.vehicleId()); // aggiunge l'id del veicolo nella lista dedicata
             }
@@ -123,7 +126,7 @@ public class EmergencyDispatcher {
                 .onFailure(err -> { // il contractor non ha confermato (irraggiungibile, timeout o prenotazione non più valida): l'initiator ritira i veicoli di quel contractor
                     int withdrawn = zoneState.withdrawUnconfirmedVehicles(emergencyId, contractorZoneId, category);
                     if (withdrawn > 0) { // se ci sono veicoli ritirati
-                        System.out.println("Resolution not confirmed by zone " + contractorZoneId.value() + " for emergency " + emergencyId.value() + " (" + category + "): withdrawn " + withdrawn + " vehicle(s)");
+                        log.warn("Resolution not confirmed by zone {} for emergency {} ({}): withdrawn {} vehicle(s)", contractorZoneId.value(), emergencyId.value(), category, withdrawn);
                     }
                 })
                 .recover(err -> Future.succeededFuture()); // trasforma una future fallita (caso .onFailure) in una riuscita, cosi che Future.join possa essere eseguito con successo

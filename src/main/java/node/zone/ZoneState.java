@@ -11,6 +11,9 @@ import domain.vehicle.VehicleStatus;
 import domain.zone.Zone;
 import domain.zone.ZoneId;
 import node.persistence.*;
+import node.server.NodeServer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -33,13 +36,16 @@ public class ZoneState {
     private final LoanRepository loanRepository;
     private final VehicleRepository vehicleRepository;
     private final EmergencyRepository emergencyRepository;
+    private static final Logger log = LoggerFactory.getLogger(ZoneState.class);
+
     /*
     chiave per distinguere le richieste di veicoli su una stessa emergenza (un'emergenza può richiedere diverse categorie di veicoli)
     id emergenza + categoria perche solo uno dei due non basta per tenere traccia dei veicoli richiesti per una stessa emergenza
         - senza id emergenza, una seconda richiesta della stessa categoria di veicoli ma per un'emergenza separata, sovrascriverebbe, nella lista di veicoli pending, quelli dell'emergenza precedente
         - senza categoria, una seconda richiesta di una categoria diversa di veicoli della stessa emergenza, sovrascriverebbe, nella lista di veicoli pending, quelli della categoria precedente
     */
-    private record RequirementKey(EmergencyId emergencyId, VehicleCategory category) {}
+    private record RequirementKey(EmergencyId emergencyId, VehicleCategory category) {
+    }
 
     public ZoneState(Zone zone, SqliteDatabase database, LoanRepository loanRepository, VehicleRepository vehicleRepository, EmergencyRepository emergencyRepository) {
         this.vehicles = new HashMap<>();
@@ -54,10 +60,6 @@ public class ZoneState {
         this.loanRepository = loanRepository;
         this.vehicleRepository = vehicleRepository;
         this.emergencyRepository = emergencyRepository;
-    }
-
-    public Zone getZone() {
-        return zone;
     }
 
     public ZoneId getZoneId() {
@@ -215,6 +217,7 @@ public class ZoneState {
     private void removeIfClosed(Emergency emergency) {
         if (emergency.getStatus() == EmergencyStatus.CLOSED) {
             EmergencyId emergencyId = emergency.getId();
+            log.info("Emergency {} closed", emergencyId.value());
             emergencies.remove(emergencyId);
             borrowedVehicles.remove(emergencyId);
             vehiclesOnScene.keySet().removeIf(key -> key.emergencyId().equals(emergencyId));
@@ -296,6 +299,7 @@ public class ZoneState {
         RequirementKey key = new RequirementKey(emergency.getId(), category);
         if (vehicleBackupReservations.getOrDefault(key, List.of()).size() < missingCount(emergency, category)) { // se esiste ancora uno slot scoperto senza backup
             vehicle.setStatus(VehicleStatus.RESERVED);
+            log.info("Vehicle {} ({}) held as backup for emergency {}: too far to assign now", vehicle.getId().value(), category, emergency.getId().value());
             // ricordando che a una stessa emergenza possono essere associati piu veicoli di una stessa categoria: crea la coppia (chiave - lista) se non esiste gia, altrimenti se la chiave esiste gia, restituisce la lista. Successivamente aggiunge il veicolo
             vehicleBackupReservations.computeIfAbsent(key, k -> new ArrayList<>()).add(vehicle.getId());
         }
@@ -306,6 +310,7 @@ public class ZoneState {
         vehicle.setStatus(VehicleStatus.EN_ROUTE);
         vehicle.setDestination(emergency.getPosition());
         emergency.addAssignedVehicle(VehicleAssignment.of(vehicle));
+        log.info("Phase 1: vehicle {} ({}) assigned to emergency {}", vehicle.getId().value(), vehicle.getCategory(), emergency.getId().value());
         saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), emergency.getPosition(), null, null, null, emergency);
     }
 
@@ -399,6 +404,7 @@ public class ZoneState {
         previousEmergency.removeAssignedVehicle(vehicle.getId()); // rimuove il veicolo dalla precedente emergenza (che torna nel pool)
         vehicle.setDestination(newEmergency.getPosition()); // imposta la posizione della nuova emergenza come nuova destinazione
         newEmergency.addAssignedVehicle(VehicleAssignment.of(vehicle)); // assegna il veicolo alla nuova emergenza
+        log.info("Phase 2: vehicle {} diverted from emergency {} to emergency {}", vehicle.getId().value(), previousEmergency.getId().value(), newEmergency.getId().value());
         saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), newEmergency.getPosition(), null, null, null, previousEmergency, newEmergency); // salva il checkpoint del veicolo e l'emergenza, così da ripristinarli in caso di crash
     }
 
@@ -440,6 +446,7 @@ public class ZoneState {
                 List<VehicleId> surplus = backup.subList(missing, backup.size()); // lista di veicoli in eccesso più lontani
                 for (VehicleId vehicleId : surplus) { // libera tutti i veicoli in eccesso più lontani
                     getVehicle(vehicleId).setStatus(VehicleStatus.AVAILABLE);
+                    log.info("Backup vehicle {} released for emergency {}", vehicleId.value(), emergency.getId().value());
                 }
                 surplus.clear(); // rimuove i veicoli in eccesso più lontani dalla lista backup
                 if (backup.isEmpty()) { // se sono stati rimossi tutti i veicoli di backup (perchè la fase 2, in precedenza, ha trovato i veicoli rimanenti)
@@ -476,6 +483,7 @@ public class ZoneState {
                 vehicle.setStatus(VehicleStatus.EN_ROUTE);
                 vehicle.setDestination(emergency.getPosition());
                 emergency.addAssignedVehicle(VehicleAssignment.of(vehicle));
+                log.info("Backup vehicle {} activated for emergency {}", vehicleId.value(), emergency.getId().value());
                 saveVehicleAndEmergencies(vehicle.getId(), VehicleStatus.EN_ROUTE, vehicle.getPosition(), emergency.getPosition(), null, null, null, emergency); // salva il checkpoint del veicolo e l'emergenza, così da ripristinarli in caso di crash
             }
         }

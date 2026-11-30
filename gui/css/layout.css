@@ -1,0 +1,100 @@
+/* struttura della pagina condivisa */
+
+:root {
+    --header-bg: #1d2733;
+    --header-fg: #eef2f6;
+    --node-up: #3fb27f;
+    --node-down: #e5484d;
+    --node-unknown: #8b97a5;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+    height: 100%;
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+}
+
+header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.6rem 1rem;
+    background: var(--header-bg);
+    color: var(--header-fg);
+}
+
+h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+#node-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.9rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.85rem;
+}
+
+#node-status li::before {
+    content: "";
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    margin-right: 0.4rem;
+    border-radius: 50%;
+    background: var(--node-unknown);
+}
+
+#node-status li.up::before { background: var(--node-up); }
+#node-status li.down::before { background: var(--node-down); }
+
+/* mappa */
+main {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+}
+
+#panel {
+    width: 22rem;
+    max-width: 40%;
+    padding: 1rem;
+    overflow-y: auto;
+    background: #f6f8fa;
+    border-left: 1px solid #d5dbe1;
+}
+
+#panel h2 {
+    margin: 0 0 1rem;
+    font-size: 1rem;
+}
+
+/* riga di stato */
+#panel-status {
+    margin: 0.8rem 0 0;
+    font-size: 0.85rem;
+}
+
+#panel-status.error { color: #b3261e; }
+
+@media (max-width: 700px) {
+    main { flex-direction: column; }
+    #panel {
+        width: auto;
+        max-width: none;
+        border-left: 0;
+        border-top: 1px solid #d5dbe1;
+    }
+}

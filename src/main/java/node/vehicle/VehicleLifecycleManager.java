@@ -15,7 +15,10 @@ import domain.vehicle.VehicleStatus;
 import domain.zone.ZoneId;
 import io.vertx.core.Vertx;
 import node.persistence.*;
+import node.server.NodeServer;
 import node.zone.ZoneState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.HashMap;
 import java.util.List;
@@ -36,8 +39,10 @@ public class VehicleLifecycleManager {
     private final Map<VehicleId, Long> onSceneStartedAtByVehicle; // tiene traccia dell'orario di inizio intervento sull'emergenza, per ricostruire correttamente il tempo residuo dopo un crash
     private final Map<VehicleId, Long> onSceneDeadlineByVehicle; // tiene traccia del tempo di fine intervento di un veicolo (coincide con il tempo di fine intervento di tutti i veicoli della stessa categoria)
     private final Map<VehicleId, Long> recoveryStartTimeByVehicle; // dopo un crash, per ogni veicolo ripristinato, l'orario da cui ricostruire quanto è accaduto (utilizzato da recoverAfterCrash)
+    private final double timeScale; // fattore di accelerazione del movimento dei veicoli
+    private static final Logger log = LoggerFactory.getLogger(VehicleLifecycleManager.class);
 
-    public VehicleLifecycleManager(ZoneState zoneState, Vertx vertx, VehicleRepository vehicleRepository, NodeClient nodeClient) {
+    public VehicleLifecycleManager(ZoneState zoneState, Vertx vertx, VehicleRepository vehicleRepository, NodeClient nodeClient, double timeScale) {
         this.zoneState = zoneState;
         this.vertx = vertx;
         this.vehicleRepository = vehicleRepository;
@@ -45,6 +50,7 @@ public class VehicleLifecycleManager {
         this.onSceneStartedAtByVehicle = new HashMap<>();
         this.onSceneDeadlineByVehicle = new HashMap<>();
         this.recoveryStartTimeByVehicle = new HashMap<>();
+        this.timeScale = timeScale;
     }
 
     // comune
@@ -59,7 +65,7 @@ public class VehicleLifecycleManager {
         for (Vehicle vehicle : zoneState.getVehicles()) { // per ogni veicolo
             if (isTravelling(vehicle)) {
                 double remainingKm = GeoUtils.haversine(vehicle.getPosition(), vehicle.getDestination());
-                double stepKm = GeoUtils.averageSpeedKmh(vehicle.getCategory()) * (POSITION_UPDATE_INTERVAL_MS / MILLIS_PER_HOUR); // distanza percorsa a ogni aggiornamento
+                double stepKm = GeoUtils.averageSpeedKmh(vehicle.getCategory()) * timeScale * (POSITION_UPDATE_INTERVAL_MS / MILLIS_PER_HOUR); // distanza percorsa a ogni aggiornamento (accelerata dal fattore di scala)
                 if (remainingKm <= stepKm) { // il prossimo step supererebbe la destinazione: arrivato
                     vehicle.setPosition(vehicle.getDestination());
                     onArrival(vehicle, System.currentTimeMillis()); // il veicolo è arrivato all'emergenza
@@ -85,6 +91,7 @@ public class VehicleLifecycleManager {
             vehicleRepository.save(vehicle.getId(), VehicleStatus.ON_SCENE, vehicle.getPosition(), null, loan.orElse(null), arrivalTime, null); // salva il checkpoint del veicolo con il tempo di arrivo sull'emergenza nel db, così da ripristinarlo in caso di crash
             onSceneStartedAtByVehicle.put(vehicle.getId(), arrivalTime); // registra il tempo di arrivo del veicolo sull'emergenza
             vehicle.setStatus(VehicleStatus.ON_SCENE);
+            log.info("Vehicle {} ({}) arrived on scene", vehicle.getId().value(), vehicle.getCategory());
             if (loan.isPresent()) { // se il veicolo è stato prestato
                 notifyBorrowedArrival(vehicle, loan.get());
             } else { // se il veicolo è locale
@@ -92,6 +99,7 @@ public class VehicleLifecycleManager {
                 handleArrivalOnScene(emergency, vehicle.getCategory(), vehicle.getId(), arrivalTime);
             }
         } else { // è arrivato alla base
+            log.info("Vehicle {} back at base", vehicle.getId().value());
             vehicle.setDestination(null);
             vehicleRepository.delete(vehicle.getId());
         }
@@ -154,6 +162,7 @@ public class VehicleLifecycleManager {
 
     // ricostruisce il comportamento dei veicoli durante il crash
     public void recoverAfterCrash() {
+        log.info("Recovering after crash: {} vehicle(s) to reconstruct", recoveryStartTimeByVehicle.size());
         resendUnacknowledgedDeadlines(); // notifica al contractor la deadline dell'intervento dei veicoli per cui non è stato ricevuto l'ack
         resendPendingCompletions(); // notifica all'initiator il completamento dei veicoli durante il crash per cui non è stato ricevuto l'ack
         long now = System.currentTimeMillis(); // orario attuale
@@ -202,7 +211,7 @@ public class VehicleLifecycleManager {
     // ricostruisce il viaggio del veicolo
     private long catchUpMovement(Vehicle vehicle, long elapsedMs, long now) {
         double remainingKm = GeoUtils.haversine(vehicle.getPosition(), vehicle.getDestination()); // distanza ancora da percorrere dalla posizione del checkpoint
-        double speedKmh = GeoUtils.averageSpeedKmh(vehicle.getCategory());
+        double speedKmh = GeoUtils.averageSpeedKmh(vehicle.getCategory()) * timeScale;
         long neededMs = (long) ((remainingKm / speedKmh) * MILLIS_PER_HOUR); // tempo necessario per coprire quella distanza
         if (elapsedMs >= neededMs) { // se il tempo trascorso durante il crash supera i ms necessari per arrivare a destinazione
             vehicle.setPosition(vehicle.getDestination()); // imposta la posizione del veicolo direttamente sulla destinazione
@@ -258,6 +267,7 @@ public class VehicleLifecycleManager {
     // il gruppo è completo: fissa la scadenza condivisa, avvia il timer per i locali, notifica la deadline ai contractor dei veicoli presi in prestito
     private void completeOnSceneGroup(Emergency emergency, VehicleCategory category, List<VehicleId> arrived, long completingArrivalTime) {
         long deadlineMillis = completingArrivalTime + ON_SCENE_DURATION_MS; // orario di completamento dell'intervento
+        log.info("All {} vehicle(s) ({}) on scene for emergency {}: intervention ends in {} ms", arrived.size(), category, emergency.getId().value(), deadlineMillis - System.currentTimeMillis());
         zoneState.saveOnSceneGroupCompletion(emergency, category, arrived, deadlineMillis, onSceneStartedAtByVehicle::get); // salva nel db, in un'unica transazione, la scadenza dei veicoli locali e dei veicoli prestati e la fine del gruppo di arrivi sull'emergenza
         for (VehicleId vehicleId : arrived) { // per ogni veicolo arrivato sull'emergenza
             if (zoneState.hasVehicle(vehicleId)) { // se il veicolo è locale
@@ -289,6 +299,7 @@ public class VehicleLifecycleManager {
     // gestisce la fine dell'intervento sull'emergenza
     private void onInterventionComplete(Vehicle vehicle) {
         if (vehicle.getStatus() == VehicleStatus.ON_SCENE) {
+            log.info("Vehicle {} ({}) completed its intervention", vehicle.getId().value(), vehicle.getCategory());
             onSceneStartedAtByVehicle.remove(vehicle.getId()); // l'intervento è concluso, non serve più tracciarne l'inizio
             onSceneDeadlineByVehicle.remove(vehicle.getId()); // l'intervento è concluso, non serve più tracciare il tempo di fine intervento
             if (zoneState.hasActiveLoan(vehicle.getId())) { // se il veicolo è stato prestato

@@ -1,0 +1,30 @@
+#form label {
+    display: block;
+    margin-bottom: 0.8rem;
+    font-size: 0.85rem;
+}
+
+#form select,
+#form input {
+    display: block;
+    width: 100%;
+    margin-top: 0.25rem;
+    padding: 0.4rem;
+    font: inherit;
+}
+
+#form button {
+    width: 100%;
+    padding: 0.55rem;
+    border: 0;
+    border-radius: 6px;
+    background: var(--header-bg);
+    color: var(--header-fg);
+    font: inherit;
+    cursor: pointer;
+}
+
+#form button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+}

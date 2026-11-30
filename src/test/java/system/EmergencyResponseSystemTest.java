@@ -23,7 +23,7 @@ import java.time.Duration;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// system tests: vengono avviati solo se viene indicato -De2e=true al momento dell'esecuzione dei test. Questo perché sono lenti da eseguire e richiedono Docker
+// system tests: vengono avviati solo se viene indicato -Dsystem=true al momento dell'esecuzione dei test. Questo perché sono lenti da eseguire e richiedono Docker
 @EnabledIfSystemProperty(named = "system", matches = "true")
 public class EmergencyResponseSystemTest {
 
@@ -36,6 +36,7 @@ public class EmergencyResponseSystemTest {
     private static final Duration PHASE_3_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration CLOSURE_TIMEOUT = Duration.ofSeconds(90); // viaggio (circa 32 s) e intervento (2 s), con ampio margine per i controlli
     private static final long NODE_DOWNTIME_MS = 5_000; // durata di crash del nodo
+    private static final String REAL_TIME_SCALE = "1"; // i test dipendono dalla durata reale dei viaggi
 
     @TempDir
     Path tempDir;
@@ -47,7 +48,7 @@ public class EmergencyResponseSystemTest {
     // genera i file di configurazione
     @BeforeAll
     static void generateDeployment() throws IOException {
-        DeploymentGenerator.main(new String[]{CITY}); // genera docker-compose.yml, vehicles.json e grid.json
+        DeploymentGenerator.main(new String[]{CITY, REAL_TIME_SCALE}); // genera docker-compose.yml, vehicles.json e grid.json
     }
 
     // avvia tutte i nodi (zone) della mappa

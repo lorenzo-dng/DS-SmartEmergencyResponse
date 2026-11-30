@@ -4,6 +4,7 @@ import communication.contractnet.CallForProposal;
 import communication.contractnet.ContractResolution;
 import communication.contractnet.ProposalSubmission;
 import communication.contractnet.VehicleOffer;
+import communication.handoff.NodeClient;
 import domain.common.Position;
 import domain.emergency.EmergencyId;
 import domain.utils.GeoUtils;
@@ -14,6 +15,8 @@ import domain.vehicle.VehicleStatus;
 import io.vertx.core.Vertx;
 import node.persistence.ActiveLoan;
 import node.persistence.VehicleRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.*;
 
@@ -28,6 +31,8 @@ public class Contractor {
 
     private record PendingReservation(List<VehicleId> vehicleIds, Position emergencyPosition) {
     } // chiave che unisce i veicoli prenotati e la posizione dell'emergenza di una zona vicina
+
+    private static final Logger log = LoggerFactory.getLogger(Contractor.class);
 
     /*
     chiave per distinguere le richieste di veicoli su una stessa emergenza (un'emergenza può richiedere diverse categorie di veicoli)
@@ -69,7 +74,7 @@ public class Contractor {
             return ResolutionOutcome.ALREADY_ACTIVATED;
         }
         // prenotazione scaduta
-        System.out.println("ContractResolution arrived too late for emergency " + resolution.emergencyId().value() + " (" + resolution.category() + "): reservation already timed out");
+        log.warn("ContractResolution arrived too late for emergency {} ({}): reservation already timed out", resolution.emergencyId().value(), resolution.category());
         return ResolutionOutcome.EXPIRED;
     }
 
@@ -95,6 +100,7 @@ public class Contractor {
         List<VehicleId> reservedIds = new ArrayList<>();
         for (Vehicle vehicle : selected) { // per ogni veicolo della lista ottenuta
             vehicle.setStatus(VehicleStatus.RESERVED);
+            log.info("Vehicle {} reserved for emergency {}", vehicle.getId().value(), cfp.emergencyId().value());
             double distance = GeoUtils.haversine(vehicle.getPosition(), cfp.emergencyPosition()); // calcola la distanza rispetto all'emergenza
             offers.add(new VehicleOffer(vehicle.getId(), distance)); // aggiunge informazioni (id veicolo + distanza) a una lista
             reservedIds.add(vehicle.getId()); // aggiunge l'id del veicolo alla lista dedicata
@@ -113,7 +119,7 @@ public class Contractor {
                 for (VehicleId vehicleId : expired.vehicleIds()) { // scorre tutti i veicoli (di una specifica categoria) che erano riservati per questa emergenza
                     zoneState.getVehicle(vehicleId).setStatus(VehicleStatus.AVAILABLE); // li libera
                 }
-                System.out.println("Reservation timed out for emergency " + key.emergencyId().value() + " (" + key.category() + "): released " + expired.vehicleIds().size() + " vehicle(s), initiator presumed unreachable"); // log informativo, utile per demo/debug
+                log.warn("Reservation timed out for emergency {} ({}): released {} vehicle(s), initiator presumed unreachable", key.emergencyId().value(), key.category(), expired.vehicleIds().size());
             }
         });
     }
@@ -128,9 +134,11 @@ public class Contractor {
                 vehicleRepository.save(vehicleId, VehicleStatus.EN_ROUTE, vehicle.getPosition(), destination, loan, null, null); // salva il checkpoint del veicolo con l'informazione del prestito nel db, così da ripristinarlo in caso di crash
                 vehicle.setStatus(VehicleStatus.EN_ROUTE);
                 vehicle.setDestination(destination);
+                log.info("Vehicle {} activated as loan to zone {} for emergency {}", vehicleId.value(), resolution.requesterZoneId().value(), resolution.emergencyId().value());
                 zoneState.addActiveLoan(vehicleId, resolution.emergencyId(), resolution.requesterZoneId(), resolution.category()); // salva l'attivazione del prestito
             } else { // se il veicolo non è stato confermato
                 vehicle.setStatus(VehicleStatus.AVAILABLE);
+                log.info("Vehicle {} released: not selected for emergency {}", vehicleId.value(), resolution.emergencyId().value());
             }
         }
     }

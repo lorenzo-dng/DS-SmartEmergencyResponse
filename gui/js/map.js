@@ -1,5 +1,7 @@
 'use strict';
 
+// motore della mappa e stato in tempo reale
+
 const POLL_INTERVAL_MS = 500;
 const API_PREFIX = '/api';
 const HTTP_NOT_FOUND = 404;
@@ -300,6 +302,7 @@ async function start() {
     ]);
     drawZones();
     drawBases();
+    document.dispatchEvent(new Event('configuration-loaded'));
     requestAnimationFrame(animate);
     await pollLoop();
 }

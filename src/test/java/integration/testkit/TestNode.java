@@ -20,6 +20,7 @@ public final class TestNode {
 
     private static final int DEFAULT_RESERVATION_TIMEOUT_MS = 60_000; // i test che non verificano il timeout non devono mai vederlo scattare
     private static final int UNUSED_TIMEOUT_MS = 1; // il client Contract Net non viene mai usato: senza vicini la fase 3 non invia nulla
+    private static final double REAL_TIME_SCALE = 1.0; // i test dipendono dalla durata reale dei viaggi
     private final Vertx vertx;
     private final int port;
     private final ZoneState zoneState;
@@ -43,7 +44,7 @@ public final class TestNode {
         FakeNodeClient nodeClient = new FakeNodeClient(vertx);
         VehicleRepository vehicleRepository = new VehicleRepository(new SqliteDatabase(dbFile.toString()));
         Contractor contractor = new Contractor(zoneState, vehicleRepository, vertx, reservationTimeoutMs);
-        VehicleLifecycleManager lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, nodeClient);
+        VehicleLifecycleManager lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, nodeClient, REAL_TIME_SCALE);
         ContractNetNodeClient contractNetClient = new ContractNetNodeClient(vertx, neighborId -> "unused", UNUSED_TIMEOUT_MS);
         EmergencyDispatcher dispatcher = new EmergencyDispatcher(zoneState, contractNetClient, Set.of());
         return new TestNode(vertx, port, zoneState, new NodeServer(port, zoneState, contractor, lifecycleManager, dispatcher));

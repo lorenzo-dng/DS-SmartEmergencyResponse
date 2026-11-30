@@ -1,0 +1,164 @@
+{
+  "answers": {
+    "YES": "Yes",
+    "NO": "No",
+    "DONT_KNOW": "Don't know"
+  },
+  "emergencies": {
+    "CARDIAC_ARREST": {
+      "label": "Cardiac arrest",
+      "questions": []
+    },
+    "ROAD_ACCIDENT": {
+      "label": "Road accident",
+      "questions": [
+        {
+          "key": "numVehicles",
+          "text": "How many vehicles are involved?",
+          "options": {
+            "ONE": "One",
+            "TWO": "Two",
+            "THREE_OR_MORE": "Three or more",
+            "DONT_KNOW": "Don't know"
+          }
+        },
+        {
+          "key": "injuries",
+          "text": "Are there any injuries?",
+          "options": "answers"
+        },
+        {
+          "key": "trapped",
+          "text": "Is anyone trapped?",
+          "options": "answers"
+        }
+      ]
+    },
+    "INJURY": {
+      "label": "Injured person",
+      "questions": [
+        {
+          "key": "bodyPart",
+          "text": "Which body part is injured?",
+          "options": {
+            "HIGH_RISK": "Head, neck, back, chest, or abdomen",
+            "LOW_RISK": "Arm, hand, leg, foot, or other",
+            "DONT_KNOW": "Don't know"
+          }
+        },
+        {
+          "key": "conscious",
+          "text": "Is the person conscious?",
+          "options": "answers"
+        },
+        {
+          "key": "movement",
+          "text": "Can the person move?",
+          "options": "answers"
+        },
+        {
+          "key": "bleeding",
+          "text": "Is the person bleeding?",
+          "options": "answers"
+        }
+      ]
+    },
+    "ASSAULT": {
+      "label": "Assault",
+      "questions": [
+        {
+          "key": "peopleInvolved",
+          "text": "How many people are involved?",
+          "options": {
+            "TWO": "Two",
+            "THREE_TO_FIVE": "Three to five",
+            "MORE_THAN_FIVE": "More than five",
+            "DONT_KNOW": "Don't know"
+          }
+        },
+        {
+          "key": "injuries",
+          "text": "Are there any injuries?",
+          "options": "answers"
+        }
+      ]
+    },
+    "FIRE": {
+      "label": "Fire",
+      "questions": [
+        {
+          "key": "fireType",
+          "text": "What type of fire is it?",
+          "options": {
+            "BUILDING": "Building",
+            "WILDFIRE": "Forest or vegetation",
+            "OTHER": "Other",
+            "DONT_KNOW": "Don't know"
+          }
+        },
+        {
+          "key": "size",
+          "text": "How large is it?",
+          "options": {
+            "CONTAINED": "Contained",
+            "MEDIUM": "Medium",
+            "LARGE": "Large",
+            "DONT_KNOW": "Don't know"
+          }
+        },
+        {
+          "key": "dangerToPeopleOrBuildings",
+          "text": "Does it endanger people or buildings?",
+          "options": "answers"
+        }
+      ]
+    },
+    "ROAD_OBSTRUCTION": {
+      "label": "Road obstruction",
+      "questions": [
+        {
+          "key": "obstacleType",
+          "text": "What is blocking the road?",
+          "options": {
+            "TREE": "Tree",
+            "DEBRIS": "Debris",
+            "VEHICLE": "Vehicle",
+            "ANIMAL": "Animal",
+            "OTHER": "Other",
+            "DONT_KNOW": "Don't know"
+          }
+        },
+        {
+          "key": "roadBlocked",
+          "text": "Is the road completely blocked?",
+          "options": "answers"
+        },
+        {
+          "key": "injuries",
+          "text": "Are there any injuries?",
+          "options": "answers"
+        }
+      ]
+    },
+    "POWER_GRID_FAILURE": {
+      "label": "Power grid failure",
+      "questions": [
+        {
+          "key": "extent",
+          "text": "How widespread is the outage?",
+          "options": {
+            "SINGLE_HOME": "Single home",
+            "BUILDING": "Building",
+            "NEIGHBORHOOD": "Neighborhood",
+            "DONT_KNOW": "Don't know"
+          }
+        },
+        {
+          "key": "exposedWires",
+          "text": "Are there exposed wires?",
+          "options": "answers"
+        }
+      ]
+    }
+  }
+}

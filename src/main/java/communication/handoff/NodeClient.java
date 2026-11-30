@@ -7,6 +7,8 @@ import io.vertx.core.Vertx;
 import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.client.WebClient;
 import io.vertx.ext.web.client.WebClientOptions;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.function.Function;
 import java.util.function.IntConsumer;
@@ -19,6 +21,7 @@ public class NodeClient {
     private final Function<ZoneId, String> addressResolver; // riferimento al metodo addressFor in NodeConfig (zoneId -> stringa)
     private final int timeoutMs; // timeout che stabilisce quanto tempo aspettare una risposta
     private final int retryIntervalMs; // intervallo tra un tentativo e il successivo
+    private static final Logger log = LoggerFactory.getLogger(NodeClient.class);
 
     public NodeClient(Vertx vertx, Function<ZoneId, String> addressResolver, int timeoutMs, int retryIntervalMs) {
         this.vertx = vertx;
@@ -30,6 +33,7 @@ public class NodeClient {
 
     // contractor -> initiator: notifica l'arrivo di un veicolo prestato sull'emergenza (onRejected: l'initiator non accetta l'arrivo, quindi il veicolo non serve)
     public void notifyArrival(ZoneId requesterZoneId, ArrivedOnScene message, Runnable onRejected) {
+        log.info("Arrival sent to zone {}: vehicle {} on emergency {}", requesterZoneId.value(), message.vehicleId().value(), message.emergencyId().value());
         sendUntilAnswer(requesterZoneId, Routes.ARRIVED_ON_SCENE, message.toJson(), status -> {
             if (!HttpStatus.isSuccess(status)) { // se la risposta è negativa (ad esempio 409)
                 onRejected.run(); // viene eseguito il codice passato come argomento
@@ -53,16 +57,19 @@ public class NodeClient {
 
     // timer per un nuovo tentativo di invio del messaggio
     private void scheduleRetry(ZoneId zoneId, String path, JsonObject body, IntConsumer onAnswer) {
+        log.warn("No definitive answer from zone {} for {}: retrying in {} ms", zoneId.value(), path, retryIntervalMs);
         vertx.setTimer(retryIntervalMs, id -> sendUntilAnswer(zoneId, path, body, onAnswer));
     }
 
     // initiator -> contractor: comunica la scadenza dell'intervento di un veicolo prestato
     public void notifyDeadline(ZoneId contractorZoneId, OnSceneDeadline message, Runnable onAck) {
+        log.info("Deadline sent to zone {}: vehicle {} on emergency {}", contractorZoneId.value(), message.vehicleId().value(), message.emergencyId().value());
         sendUntilAnswer(contractorZoneId, Routes.ON_SCENE_DEADLINE, message.toJson(), status -> ackOrLog(status, Routes.ON_SCENE_DEADLINE, onAck));
     }
 
     // contractor -> initiator: notifica il completamento dell'intervento di un veicolo prestato
     public void notifyCompletion(ZoneId requesterZoneId, InterventionCompleted message, Runnable onAck) {
+        log.info("Completion sent to zone {}: vehicle {} on emergency {}", requesterZoneId.value(), message.vehicleId().value(), message.emergencyId().value());
         sendUntilAnswer(requesterZoneId, Routes.INTERVENTION_COMPLETED, message.toJson(), status -> ackOrLog(status, Routes.INTERVENTION_COMPLETED, onAck));
     }
 
@@ -71,7 +78,7 @@ public class NodeClient {
         if (HttpStatus.isSuccess(status)) { // se la risposta è positiva
             onAck.run(); // viene eseguito il codice passato come argomento
         } else { // altrimenti
-            System.out.println("Unexpected status " + status + " for " + route + ": message not acknowledged");
+            log.warn("Unexpected status {} for {}: message not acknowledged", status, route);
         }
     }
 }

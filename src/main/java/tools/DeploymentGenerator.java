@@ -17,22 +17,37 @@ public class DeploymentGenerator {
     private static final int FIRST_HOST_PORT = 9000; // porta esterna del container del primo nodo (serve per usare l'app da un host)
     private static final int GUI_INTERNAL_PORT = 80; // porta interna del container della GUI (serve per la comunicazione con la gui)
     private static final int GUI_HOST_PORT = 8000; // porta esterna della GUI (serve per accedere alla gui)
+    private static final double BASE_MARGIN = 0.1; // le basi dei veicoli distano dai bordi della zona di almeno il 10% della dimensione della zona
+    private static final double DEFAULT_TIME_SCALE = 30.0; // fattore di scala del tempo simulato
     private static final String GUI_SERVICE_NAME = "gui"; // nome del servizio docker che serve la GUI e fa da proxy verso i nodi
     private static final String GUI_IMAGE_NAME = "nginx:alpine"; // nome dell'immagine docker del server web della GUI
     private static final String IMAGE_NAME = "ser-node"; // nome dell'immagine docker associato a tutti i container docker dei nodi
-    private static final double BASE_MARGIN = 0.1; // le basi dei veicoli distano dai bordi della zona di almeno il 10% della dimensione della zona
-    private record MapBounds(double latMin, double latMax, double lonMin, double lonMax) {} // limiti della mappa
-    private record City(MapBounds bounds, int rows, int cols, Map<String, Map<VehicleCategory, Integer>> fleet) {} // rappresenta una citta
+
+    private record MapBounds(double latMin, double latMax, double lonMin, double lonMax) {
+    } // limiti della mappa
+
+    private record City(MapBounds bounds, int rows, int cols, Map<String, Map<VehicleCategory, Integer>> fleet) {
+    } // rappresenta una citta
 
     public static void main(String[] args) throws IOException {
-        if (args.length != 1) { // se non è stata indicata nessuna citta
-            throw new IllegalArgumentException("Usage: DeploymentGenerator <city> (cities are listed in " + CITIES_FILE + ")");
+        if (args.length < 1 || args.length > 2) { // la città è obbligatoria, il fattore di scala è facoltativo
+            throw new IllegalArgumentException("Usage: DeploymentGenerator <city> [timeScale] (default " + DEFAULT_TIME_SCALE + "; cities are listed in " + CITIES_FILE + ")");
         }
+        double timeScale = args.length == 2 ? parseTimeScale(args[1]) : DEFAULT_TIME_SCALE;
         City city = readCity(args[0]);
         Files.writeString(Path.of("vehicles.json"), vehiclesJson(city)); // genera le configurazioni dei veicoli
-        Files.writeString(Path.of("docker-compose.yml"), composeYaml(city)); // genera il file docker-compose
+        Files.writeString(Path.of("docker-compose.yml"), composeYaml(city, timeScale)); // genera il file docker-compose
         Files.writeString(Path.of("grid.json"), gridJson(city)); // genera i parametri della griglia
-        System.out.println("Generated docker-compose.yml, vehicles.json and grid.json for " + args[0] + ": " + city.rows + " rows x " + city.cols + " columns = " + (city.rows * city.cols) + " zones");
+        System.out.println("Generated docker-compose.yml, vehicles.json and grid.json for " + args[0] + ": " + city.rows + " rows x " + city.cols + " columns = " + (city.rows * city.cols) + " zones, time scale " + timeScale);
+    }
+
+    // trasforma il valore in un double
+    private static double parseTimeScale(String value) {
+        double timeScale = Double.parseDouble(value);
+        if (timeScale <= 0) {
+            throw new IllegalArgumentException("timeScale must be positive: " + value);
+        }
+        return timeScale;
     }
 
     // legge dal file delle città le info della città indicata
@@ -149,13 +164,13 @@ public class DeploymentGenerator {
     }
 
     // genera il file docker-compose per ogni zona
-    private static String composeYaml(City city) {
+    private static String composeYaml(City city, double timeScale) {
         StringBuilder services = new StringBuilder("name: smart-emergency-response\nservices:\n");
         StringBuilder volumes = new StringBuilder("volumes:\n"); // crea una stringa di volumi, per fare in modo che il db di ogni nodo sopravviva al riavvio del container
         for (int row = 0; row < city.rows; row++) { // per ogni riga della griglia
             for (int col = 0; col < city.cols; col++) { // per ogni colonna della griglia
                 String zoneId = ZoneGridFactory.zoneIdOf(row, col).value(); // ottiene l'id della zona corrente
-                services.append(serviceYaml(zoneId, row, col, hostPortOf(row, col, city), city));
+                services.append(serviceYaml(zoneId, row, col, hostPortOf(row, col, city), city, timeScale));
                 volumes.append("  ").append(zoneId).append("-data:\n"); // popola volumes con il nome della zona
             }
         }
@@ -164,7 +179,7 @@ public class DeploymentGenerator {
     }
 
     // genera il servizio di una zona
-    private static String serviceYaml(String zoneId, int row, int col, int hostPort, City city) {
+    private static String serviceYaml(String zoneId, int row, int col, int hostPort, City city, double timeScale) {
         MapBounds map = city.bounds;
         return "  " + zoneId + ":\n" +
                 "    build: .\n" +
@@ -179,6 +194,7 @@ public class DeploymentGenerator {
                 String.format(Locale.ROOT, "      MAP_LON_MIN: \"%.6f\"\n", map.lonMin()) +
                 String.format(Locale.ROOT, "      MAP_LON_MAX: \"%.6f\"\n", map.lonMax()) +
                 "      HTTP_PORT: \"" + NODE_PORT + "\"\n" +
+                "      TIME_SCALE: \"" + timeScale + "\"\n" +
                 "      VEHICLES_CONFIG_PATH: /config/vehicles.json\n" +
                 "      DB_PATH: /data/node.db\n" +
                 "    ports:\n" +
@@ -213,7 +229,8 @@ public class DeploymentGenerator {
                     - coordinate della zona nella griglia (row e col)
                     - porta sull'host a cui si connettono gli strumenti esterni al compose (ad esempio i test di sistema)
                  */
-                zones.add(String.format(Locale.ROOT, "    {\"id\": \"%s\", \"row\": %d, \"col\": %d, \"port\": %d}", ZoneGridFactory.zoneIdOf(row, col).value(), row, col, hostPortOf(row, col, city)));            }
+                zones.add(String.format(Locale.ROOT, "    {\"id\": \"%s\", \"row\": %d, \"col\": %d, \"port\": %d}", ZoneGridFactory.zoneIdOf(row, col).value(), row, col, hostPortOf(row, col, city)));
+            }
         }
         /*
         costruisce un oggetto JSON finale della griglia con:

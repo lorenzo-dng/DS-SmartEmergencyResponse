@@ -17,6 +17,8 @@ import node.vehicle.VehiclePopulator;
 import node.zone.Contractor;
 import node.zone.EmergencyDispatcher;
 import node.zone.ZoneState;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.util.Map;
@@ -24,7 +26,10 @@ import java.util.Map;
 // crea una zona
 public class Main {
 
+    private static final Logger log = LoggerFactory.getLogger(Main.class);
+
     public static void main(String[] args) {
+
         NodeConfig config = NodeConfig.fromEnvironment(); // legge i parametri della zona da creare dalle variabili d'ambiente Docker (proprie del container avviato)
         ZoneId myZoneId = ZoneGridFactory.zoneIdOf(config.zoneRow(), config.zoneCol()); // definisce l'id della zona
         Map<ZoneId, Zone> grid = ZoneGridFactory.buildGrid(config.gridRows(), config.gridCols(), config.mapLatMin(), config.mapLatMax(), config.mapLonMin(), config.mapLonMax()); // costruisce la griglia
@@ -44,7 +49,7 @@ public class Main {
         NodeClient client = new NodeClient(vertx, config::addressFor, config.neighborTimeoutMs(), config.handoffRetryIntervalMs());
         ContractNetNodeClient contractNetClient = new ContractNetNodeClient(vertx, config::addressFor, config.neighborTimeoutMs());
         EmergencyDispatcher emergencyDispatcher = new EmergencyDispatcher(zoneState, contractNetClient, myZone.getNeighbors());
-        VehicleLifecycleManager lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, client);
+        VehicleLifecycleManager lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, client, config.timeScale());
 
         // ripristina lo stato salvato prima del crash
         zoneState.restoreEmergencies(); // ricarica dal db le emergenze aperte (è fondamentale che sia qui e non nel verticle perche è un'operazione bloccante dato che accede al db, e l'event loop non dovrebbe mai bloccarsi)
@@ -52,9 +57,9 @@ public class Main {
 
         Contractor contractor = new Contractor(zoneState, vehicleRepository, vertx, config.reservationTimeoutMs());
         vertx.deployVerticle(new NodeServer(config.httpPort(), zoneState, contractor, lifecycleManager, emergencyDispatcher)) // avvia il server http (prima ricostruisce quanto è accaduto durante il crash)
-                .onSuccess(deploymentId -> System.out.println("Node started for zone " + myZoneId.value() + " (row=" + config.zoneRow() + ", col=" + config.zoneCol() + ")" + " listening on port " + config.httpPort()))
+                .onSuccess(deploymentId -> log.info("Node started: zone {} (row={}, col={}), listening on port {}", myZoneId.value(), config.zoneRow(), config.zoneCol(), config.httpPort()))
                 .onFailure(err -> {
-                    System.err.println("Node failed to start: " + err.getMessage());
+                    log.error("Node failed to start", err);
                     System.exit(1);
                 });
     }

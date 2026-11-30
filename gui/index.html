@@ -1,20 +1,44 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Smart Emergency Response</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="layout.css">
+    <link rel="stylesheet" href="map.css">
+    <link rel="stylesheet" href="form.css">
+    <link rel="stylesheet" href="scenarios.css">
 </head>
-
 <body>
     <header>
         <h1>Smart Emergency Response</h1>
-        <ul id="node-status" aria-label="Stato dei nodi"></ul>
+        <ul id="node-status" aria-label="Node status"></ul>
     </header>
-    <div id="map"></div>
+    <main>
+        <div id="map"></div>
+        <aside id="panel">
+            <h2>Report an emergency</h2>
+            <form id="form">
+                <label>Emergency type <select id="form-type" required></select></label>
+                <div id="form-questions"></div>
+                <label>Address <input id="form-address" type="text" required placeholder="E.g. Via Roma 1, Cesena"></label>
+                <button type="submit">Submit report</button>
+            </form>
+            <p id="panel-status" role="status"></p>
+            <section id="scenarios">
+                <h2>Scenarios</h2>
+                <label>Zone <select id="scenarios-zone"></select></label>
+                <button type="button" data-scenario="saturation">Zone saturation (loan)</button>
+                <button type="button" data-scenario="duplicate">Duplicate report</button>
+                <button type="button" data-scenario="diversion">Patrol diversion</button>
+            </section>
+        </aside>
+    </main>
+
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-    <script src="app.js"></script>
+    <script src="map.js"></script>
+    <script src="form.js"></script>
+    <script src="scenarios.js"></script>
 </body>
 </html>

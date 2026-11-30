@@ -1,10 +1,4 @@
 :root {
-    --header-bg: #1d2733;
-    --header-fg: #eef2f6;
-    --node-up: #3fb27f;
-    --node-down: #e5484d;
-    --node-unknown: #8b97a5;
-
     --state-available: #2e9e5b;
     --state-en-route: #2a6fdb;
     --state-on-scene: #e08a00;
@@ -15,58 +9,6 @@
     --severity-medium: #f08a24;
     --severity-high: #e5484d;
 }
-
-* { box-sizing: border-box; }
-
-html, body {
-    height: 100%;
-    margin: 0;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-
-body {
-    display: flex;
-    flex-direction: column;
-}
-
-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    padding: 0.6rem 1rem;
-    background: var(--header-bg);
-    color: var(--header-fg);
-}
-
-h1 {
-    margin: 0;
-    font-size: 1.05rem;
-    font-weight: 600;
-}
-
-#node-status {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.9rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    font-size: 0.85rem;
-}
-
-#node-status li::before {
-    content: "";
-    display: inline-block;
-    width: 0.6rem;
-    height: 0.6rem;
-    margin-right: 0.4rem;
-    border-radius: 50%;
-    background: var(--node-unknown);
-}
-
-#node-status li.up::before { background: var(--node-up); }
-#node-status li.down::before { background: var(--node-down); }
 
 #map { flex: 1; }
 
@@ -123,3 +65,7 @@ h1 {
 
 .emergency-icon.severity-medium { border-color: var(--severity-medium); }
 .emergency-icon.severity-high { border-color: var(--severity-high); }
+
+@media (max-width: 700px) {
+    #map { min-height: 50vh; }
+}

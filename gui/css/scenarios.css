@@ -1,0 +1,38 @@
+#scenarios {
+    margin-top: 1.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid #d5dbe1;
+}
+
+#scenarios h2 { margin: 0 0 0.8rem; font-size: 1rem; }
+
+#scenarios label {
+    display: block;
+    margin-bottom: 0.8rem;
+    font-size: 0.85rem;
+}
+
+#scenarios select {
+    display: block;
+    width: 100%;
+    margin-top: 0.25rem;
+    padding: 0.4rem;
+    font: inherit;
+}
+
+#scenarios button {
+    width: 100%;
+    margin-bottom: 0.5rem;
+    padding: 0.55rem;
+    border: 1px solid var(--header-bg);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--header-bg);
+    font: inherit;
+    cursor: pointer;
+}
+
+#scenarios button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+}
