@@ -53,12 +53,11 @@ public class EmergencyDispatcher {
             return Future.succeededFuture();
         }
         // altrimenti, esegue una richiesta cross-zona ai vicini
-        boolean isHigh = emergency.getEffectiveSeverity() == Severity.HIGH;
-        CallForProposal cfp = new CallForProposal(emergency.getId(), zoneState.getZoneId(), emergency.getPosition(), category, missing, isHigh);
+        boolean strictDistanceLimit = emergency.getEffectiveSeverity() == Severity.HIGH && zoneState.backupCount(emergency.getId(), category) >= missing; // il limite dei 10 minuti vale solo se i veicoli di backup coprono tutti gli slot mancanti
+        CallForProposal cfp = new CallForProposal(emergency.getId(), zoneState.getZoneId(), emergency.getPosition(), category, missing, strictDistanceLimit);
         log.info("Phase 3 for emergency {}: {} x {} still uncovered, asking neighbors", emergency.getId().value(), missing, category);
         return contractNetClient.callForProposals(cfp, neighbors).compose(submissions -> resolveAndConfirm(emergency, category, submissions)); // recupera tutte le risposte e le risolve
     }
-
 
     // fonde tutte le offerte ricevute dai contractor, sceglie i più vicini rispetto all'emergenza, e notifica l'esito a ogni contractor
     private Future<Void> resolveAndConfirm(Emergency emergency, VehicleCategory category, List<ProposalSubmission> submissions) {
@@ -74,7 +73,7 @@ public class EmergencyDispatcher {
             Set<VehicleId> selectedIds = new HashSet<>();
             for (FlatOffer offer : selectClosestOffers(submissions, stillMissing)) { // per ogni offerta di veicolo
                 zoneState.addBorrowedVehicle(offer.vehicleId(), emergency.getId(), category, offer.contractorZoneId());
-                log.info("Vehicle {} borrowed from zone {} for emergency {}", offer.vehicleId().value(), offer.contractorZoneId().value(), emergency.getId().value());
+                log.info("Vehicle {} borrowed from zone {} for emergency {} ({} km from the emergency)", offer.vehicleId().value(), offer.contractorZoneId().value(), emergency.getId().value(), String.format(Locale.ROOT, "%.1f", offer.distanceKm()));
                 emergency.addAssignedVehicle(new VehicleAssignment(offer.vehicleId(), category)); // aggiunge il veicolo tra quelli assegnati all'emergenza
                 selectedIds.add(offer.vehicleId()); // aggiunge l'id del veicolo nella lista dedicata
             }

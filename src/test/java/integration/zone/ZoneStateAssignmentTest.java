@@ -95,6 +95,7 @@ public class ZoneStateAssignmentTest {
         assertEquals(VehicleStatus.RESERVED, vehicle.getStatus());
         assertTrue(emergency.getAssignedVehicles().isEmpty());
         assertEquals(List.of(VehicleCategory.POLICE), uncovered); // in attesa dell'esito della fase 3
+        assertEquals(1, zoneState.backupCount(emergency.getId(), VehicleCategory.POLICE));
     }
 
     // fase 2: dirottamento dei veicoli in viaggio

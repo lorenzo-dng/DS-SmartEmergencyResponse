@@ -43,6 +43,7 @@ public class OnSceneGroupBarrierTest {
     private static final long FIRST_ARRIVAL_MS = 1_000L;
     private static final long LAST_ARRIVAL_MS = 5_000L;
     private static final long INTERVENTION_DURATION_MS = 2_000L; // durata dell'intervento sull'emergenza
+    private static final double REAL_TIME_SCALE = 1.0;
 
     @TempDir
     Path tempDir;
@@ -59,7 +60,7 @@ public class OnSceneGroupBarrierTest {
         zoneState = ZoneStateFactory.createZone(dbFile);
         nodeClient = new FakeNodeClient(vertx);
         VehicleRepository vehicleRepository = new VehicleRepository(new SqliteDatabase(dbFile.toString()));
-        lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, nodeClient);
+        lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, nodeClient, REAL_TIME_SCALE);
         emergency = EmergencyFactory.createOpenEmergency(zoneState, EMERGENCY_ID, Severity.HIGH, EMERGENCY_POSITION, REQUIRED_POLICE_VEHICLE);
         borrow(VEHICLE_A, CONTRACTOR_A);
         borrow(VEHICLE_B, CONTRACTOR_B);

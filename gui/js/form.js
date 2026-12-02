@@ -12,7 +12,7 @@ const typeSelect = document.getElementById('form-type');
 const questionsContainer = document.getElementById('form-questions');
 const addressInput = document.getElementById('form-address');
 const submitButton = formElement.querySelector('button[type="submit"]');
-const statusElement = document.getElementById('panel-status');
+const formStatus = document.getElementById('form-status');
 const FORM_DATA_URL = 'form.json';
 const ANSWERS_REFERENCE = 'answers'; // valore di "options" che rimanda all'insieme condiviso delle risposte
 let formData; // contenuto di form.json: { answers, emergencies }
@@ -60,27 +60,36 @@ async function submitForm(event) {
     event.preventDefault();
     const type = typeSelect.value;
     submitButton.disabled = true;
-    setStatus('Sending…', false);
+    setFormStatus('Sending…');
     try {
         const position = await geocode(addressInput.value.trim());
         const zone = zoneAt(position);
         const response = await postEmergency(zone, {type, lat: position.lat, lon: position.lon, answers: readAnswers(type)});
-        setStatus(describeOutcome(zone, response.status), false);
+        setFormStatus(describeOutcome(zone, response.status), 'success');
         addressInput.value = ''; // tipo e risposte restano, per ripetere rapidamente la segnalazione
     } catch (error) {
         if (!(error instanceof ReportError)) {
             console.error(error);
         }
-        setStatus(error instanceof ReportError ? error.message : 'Unable to send the report. Please try again.', true);
+        setFormStatus(error instanceof ReportError ? error.message : 'Unable to send the report. Please try again.', 'error');
     } finally {
         submitButton.disabled = false;
     }
 }
 
-function setStatus(message, isError) {
-    statusElement.textContent = message;
-    statusElement.className = isError ? 'error' : '';
+// mostra un messaggio nel paragrafo indicato; esito: 'success', 'error' oppure niente (messaggio informativo)
+function setFormStatus(message, outcome) {
+    document.dispatchEvent(new CustomEvent('status-updated', { detail: { source: 'form' } }));
+    formStatus.textContent = message;
+    formStatus.className = outcome ? `status ${outcome}` : 'status';
 }
+
+document.addEventListener('status-updated', (event) => {
+    if (event.detail?.source !== 'form') {
+        formStatus.textContent = '';
+        formStatus.className = 'status';
+    }
+});
 
 // cerca l'indirizzo inserito con Nominatim, limitando la ricerca all'area della mappa
 async function geocode(address) {
@@ -142,7 +151,7 @@ function describeOutcome(zone, status) {
     if (status === HTTP_OK) {
         return `A similar emergency already exists nearby: the report was added to the existing one (${zone.id}).`;
     }
-    throw new ReportError('The report was not accepted. Check the details and try again.');
+    throw new ReportError('The report was not accepted. Try again.');
 }
 
 // legge il file form.json
@@ -166,5 +175,5 @@ typeSelect.addEventListener('change', renderQuestions);
 formElement.addEventListener('submit', submitForm);
 loadFormData().then(populateTypes).catch((error) => {
     console.error(error);
-    setStatus('Unable to load the form.', true);
+    setFormStatus('Unable to load the form.', 'error');
 });

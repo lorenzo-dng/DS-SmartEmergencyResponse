@@ -1,5 +1,7 @@
 package tools;
 
+import domain.common.Position;
+import domain.utils.GeoUtils;
 import domain.vehicle.VehicleCategory;
 import io.vertx.core.json.JsonObject;
 import node.topology.ZoneGridFactory;
@@ -18,6 +20,9 @@ public class DeploymentGenerator {
     private static final int GUI_INTERNAL_PORT = 80; // porta interna del container della GUI (serve per la comunicazione con la gui)
     private static final int GUI_HOST_PORT = 8000; // porta esterna della GUI (serve per accedere alla gui)
     private static final double BASE_MARGIN = 0.1; // le basi dei veicoli distano dai bordi della zona di almeno il 10% della dimensione della zona
+    private static final double MIN_BASE_DISTANCE_KM = 2.0; // distanza minima tra due basi della stessa zona (per non sovrapporle sulla mappa)
+    private static final int MAX_BASE_ATTEMPTS = 100; // tentativi per trovare una posizione abbastanza lontana dalle altre basi
+    private static final String DEFAULT_CITY = "cesena";
     private static final double DEFAULT_TIME_SCALE = 30.0; // fattore di scala del tempo simulato
     private static final String GUI_SERVICE_NAME = "gui"; // nome del servizio docker che serve la GUI e fa da proxy verso i nodi
     private static final String GUI_IMAGE_NAME = "nginx:alpine"; // nome dell'immagine docker del server web della GUI
@@ -30,15 +35,16 @@ public class DeploymentGenerator {
     } // rappresenta una citta
 
     public static void main(String[] args) throws IOException {
-        if (args.length < 1 || args.length > 2) { // la città è obbligatoria, il fattore di scala è facoltativo
+        if (args.length > 2) { // la città è obbligatoria, il fattore di scala è facoltativo
             throw new IllegalArgumentException("Usage: DeploymentGenerator <city> [timeScale] (default " + DEFAULT_TIME_SCALE + "; cities are listed in " + CITIES_FILE + ")");
         }
+        String cityName = args.length >= 1 ? args[0] : DEFAULT_CITY;
         double timeScale = args.length == 2 ? parseTimeScale(args[1]) : DEFAULT_TIME_SCALE;
-        City city = readCity(args[0]);
+        City city = readCity(cityName);
         Files.writeString(Path.of("vehicles.json"), vehiclesJson(city)); // genera le configurazioni dei veicoli
         Files.writeString(Path.of("docker-compose.yml"), composeYaml(city, timeScale)); // genera il file docker-compose
         Files.writeString(Path.of("grid.json"), gridJson(city)); // genera i parametri della griglia
-        System.out.println("Generated docker-compose.yml, vehicles.json and grid.json for " + args[0] + ": " + city.rows + " rows x " + city.cols + " columns = " + (city.rows * city.cols) + " zones, time scale " + timeScale);
+        System.out.println("Generated docker-compose.yml, vehicles.json and grid.json for " + cityName + ": " + city.rows + " rows x " + city.cols + " columns");
     }
 
     // trasforma il valore in un double
@@ -141,26 +147,55 @@ public class DeploymentGenerator {
 
     // genera la sezione dei veicoli di una zona:
     private static String zoneVehicles(int row, int col, City city) {
-        MapBounds map = city.bounds;
-        double cellHeight = (map.latMax() - map.latMin()) / city.rows; // altezza della cella
-        double cellWidth = (map.lonMax() - map.lonMin()) / city.cols; // larghezza della cella
-        double zoneLatMin = map.latMin() + row * cellHeight; // latitudine minima
-        double zoneLonMin = map.lonMin() + col * cellWidth; // longitudine minima
         String zoneId = ZoneGridFactory.zoneIdOf(row, col).value();
-        Random random = new Random(31L * row + col); // viene utilizzate come valore diverso (randomico) per calcolare la posizione base di ogni categoria di veicoli (ma deterministico: è sempre quello ogni volta che si avvia il programma)
+        MapBounds zone = zoneBounds(row, col, city);
+        Random random = new Random(31L * row + col); // deterministico: le basi sono sempre le stesse a ogni generazione
+        List<Position> placedBases = new ArrayList<>();
         List<String> categories = new ArrayList<>();
         for (VehicleCategory category : VehicleCategory.values()) { // per ogni categoria di veicolo
             int count = city.fleet.get(zoneId).getOrDefault(category, 0); // recupera il numero di veicoli della categoria
             if (count == 0) {
                 continue;
             }
-            double lat = zoneLatMin + cellHeight * (BASE_MARGIN + (1 - 2 * BASE_MARGIN) * random.nextDouble()); // latitudine della base dei veicoli di quella categoria
-            double lon = zoneLonMin + cellWidth * (BASE_MARGIN + (1 - 2 * BASE_MARGIN) * random.nextDouble()); // longitudine della base dei veicoli di quella categoria
-            String base = String.format(Locale.ROOT, "{\"lat\": %.6f, \"lon\": %.6f}", lat, lon); // crea un oggetto JSON contenente le coordinate
-            String items = String.join(",\n      ", Collections.nCopies(count, base));
-            categories.add("    \"" + category.name() + "\": [\n      " + items + "\n    ]"); // aggiunge alla lista tutte le coppie di coordinate (lat, lon) dei veicoli di ogni categoria
+            Position base = randomBasePosition(random, placedBases, zone);
+            placedBases.add(base);
+            categories.add(categoryJson(category, base, count));
         }
-        return "  \"" + ZoneGridFactory.zoneIdOf(row, col).value() + "\": {\n" + String.join(",\n", categories) + "\n  }";
+        return "  \"" + zoneId + "\": {\n" + String.join(",\n", categories) + "\n  }";
+    }
+
+    // limiti geografici della zona
+    private static MapBounds zoneBounds(int row, int col, City city) {
+        MapBounds map = city.bounds;
+        double cellHeight = (map.latMax() - map.latMin()) / city.rows; // altezza della cella
+        double cellWidth = (map.lonMax() - map.lonMin()) / city.cols; // larghezza della cella
+        double latMin = map.latMin() + row * cellHeight;
+        double lonMin = map.lonMin() + col * cellWidth;
+        return new MapBounds(latMin, latMin + cellHeight, lonMin, lonMin + cellWidth);
+    }
+
+    // sceglia la posizione delle basi in una zona
+    private static Position randomBasePosition(Random random, List<Position> placedBases, MapBounds zone) {
+        Position candidate;
+        int attempts = 0;
+        do {
+            double lat = zone.latMin() + (zone.latMax() - zone.latMin()) * (BASE_MARGIN + (1 - 2 * BASE_MARGIN) * random.nextDouble());
+            double lon =zone.lonMin() + (zone.lonMax() - zone.lonMin()) * (BASE_MARGIN + (1 - 2 * BASE_MARGIN) * random.nextDouble());
+            candidate = new Position(lat, lon);
+            attempts++;
+        } while (attempts < MAX_BASE_ATTEMPTS && !isFarFromAll(candidate, placedBases)); // sceglie la posizione della base finché non dista almeno MIN_BASE_DISTANCE_KM dalle alte basi già presenti nella zona
+        return candidate;
+    }
+
+    private static boolean isFarFromAll(Position candidate, List<Position> placedBases) {
+        return placedBases.stream().allMatch(placed -> GeoUtils.haversine(placed, candidate) >= MIN_BASE_DISTANCE_KM);
+    }
+
+    // crea l'oggetto JSON di una categoria di veicoli
+    private static String categoryJson(VehicleCategory category, Position base, int count) {
+        String position = String.format(Locale.ROOT, "{\"lat\": %.6f, \"lon\": %.6f}", base.latitude(), base.longitude());
+        String items = String.join(",\n      ", Collections.nCopies(count, position));
+        return "    \"" + category.name() + "\": [\n      " + items + "\n    ]";
     }
 
     // genera il file docker-compose per ogni zona

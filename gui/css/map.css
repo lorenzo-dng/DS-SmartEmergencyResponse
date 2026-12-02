@@ -5,18 +5,20 @@
     --state-reserved: #8a4fd6;
     --state-other: #6b7683;
 
-    --severity-low: #e6c229;
     --severity-medium: #f08a24;
     --severity-high: #e5484d;
 }
 
-#map { flex: 1; }
+#map {
+    flex: 1;
+}
 
 .zone-label {
     background: transparent;
     border: 0;
     box-shadow: none;
     font-weight: 600;
+    font-size: 0.9rem;
     color: #25303c;
 }
 
@@ -30,42 +32,51 @@
     border: 3px solid;
     border-radius: 6px;
     background: #fff;
-    font-size: 0.8rem;
+    font-size: 1.3rem;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    transform: translate(-50%, -50%);
 }
 
-/* Veicoli: cerchio con bordo colorato in base allo stato */
+.base-category-icon {
+    font-size: 1.7rem;
+    line-height: 1;
+}
+
 .vehicle-icon {
+    --zone-color: transparent;
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
-    border: 3px solid var(--state-other);
-    border-radius: 50%;
-    background: #fff;
-    font-size: 15px;
+    width: 40px;
+    height: 40px;
+    font-size: 34px;
+    line-height: 1;
 }
 
-.vehicle-icon.state-available { border-color: var(--state-available); }
-.vehicle-icon.state-en_route { border-color: var(--state-en-route); }
-.vehicle-icon.state-on_scene { border-color: var(--state-on-scene); }
-.vehicle-icon.state-reserved { border-color: var(--state-reserved); }
+.vehicle-icon > span {
+    display: grid;
+    place-items: center;
+    filter:
+            drop-shadow(2px 0 0 var(--zone-color))
+            drop-shadow(-2px 0 0 var(--zone-color))
+            drop-shadow(0 2px 0 var(--zone-color))
+            drop-shadow(0 -2px 0 var(--zone-color));
+}
 
 /* Emergenze: quadrato arrotondato con bordo colorato in base alla gravità effettiva */
 .emergency-icon {
     display: grid;
     place-items: center;
-    width: 34px;
-    height: 34px;
-    border: 4px solid var(--severity-low);
+    width: 35px;
+    height: 35px;
+    background: transparent;
     border-radius: 8px;
-    background: #fff;
-    font-size: 18px;
+    font-size: 28px;
+    line-height: 1;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));
 }
 
-.emergency-icon.severity-medium { border-color: var(--severity-medium); }
-.emergency-icon.severity-high { border-color: var(--severity-high); }
-
 @media (max-width: 700px) {
-    #map { min-height: 50vh; }
+    #map {
+        min-height: 50vh;
+    }
 }

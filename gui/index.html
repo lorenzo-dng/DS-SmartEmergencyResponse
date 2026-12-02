@@ -5,10 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Smart Emergency Response</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
-    <link rel="stylesheet" href="layout.css">
-    <link rel="stylesheet" href="map.css">
-    <link rel="stylesheet" href="form.css">
-    <link rel="stylesheet" href="scenarios.css">
+    <link rel="stylesheet" href="css/layout.css">
+    <link rel="stylesheet" href="css/map.css">
+    <link rel="stylesheet" href="css/form.css">
+    <link rel="stylesheet" href="css/scenarios.css">
 </head>
 <body>
     <header>
@@ -18,27 +18,27 @@
     <main>
         <div id="map"></div>
         <aside id="panel">
-            <h2>Report an emergency</h2>
             <form id="form">
+                <h2>Report an emergency</h2>
                 <label>Emergency type <select id="form-type" required></select></label>
                 <div id="form-questions"></div>
                 <label>Address <input id="form-address" type="text" required placeholder="E.g. Via Roma 1, Cesena"></label>
-                <button type="submit">Submit report</button>
+                <button type="submit">Submit</button>
             </form>
-            <p id="panel-status" role="status"></p>
+            <p id="form-status" class="status" role="status"></p>
             <section id="scenarios">
                 <h2>Scenarios</h2>
                 <label>Zone <select id="scenarios-zone"></select></label>
-                <button type="button" data-scenario="saturation">Zone saturation (loan)</button>
-                <button type="button" data-scenario="duplicate">Duplicate report</button>
                 <button type="button" data-scenario="diversion">Patrol diversion</button>
+                <button type="button" data-scenario="saturation">Zone saturation (loan)</button>
+                <p id="scenarios-status" class="status" role="status"></p>
             </section>
         </aside>
     </main>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-    <script src="map.js"></script>
-    <script src="form.js"></script>
-    <script src="scenarios.js"></script>
+    <script src="js/map.js"></script>
+    <script src="js/form.js"></script>
+    <script src="js/scenarios.js"></script>
 </body>
 </html>

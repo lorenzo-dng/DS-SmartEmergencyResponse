@@ -529,6 +529,11 @@ public class ZoneState {
         }
     }
 
+    // numero di veicoli di backup trattenuti per l'emergenza e la categoria
+    public int backupCount(EmergencyId emergencyId, VehicleCategory category) {
+        return vehicleBackupReservations.getOrDefault(new RequirementKey(emergencyId, category), List.of()).size();
+    }
+
     // prestiti attivi (handoff)
 
     // salva un prestito quando il veicolo parte verso l'emergenza, così da escludere il veicolo del prestito dalla fase 2

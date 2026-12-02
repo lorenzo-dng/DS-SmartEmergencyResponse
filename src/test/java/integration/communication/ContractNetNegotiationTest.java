@@ -44,6 +44,8 @@ public class ContractNetNegotiationTest {
     private static final VehicleId DISTANT_VEHICLE = new VehicleId("distant");
     private static final double CLOSE_KM = 3.0; // distanza dall'emergenza (entro la soglia dei 10 minuti per le HIGH)
     private static final double DISTANT_KM = 5.0;
+    private static final double BEYOND_TOO_FAR_KM = 12.0; // oltre la soglia dei 10 minuti per le HIGH (a 50 km/h)
+    private static final double FARTHER_BEYOND_KM = 14.0; // un secondo veicolo, ancora più lontano
     private static final int NEIGHBOR_TIMEOUT_MS = 2_000; // anche il vicino irraggiungibile non può bloccare la negoziazione oltre questo tempo
 
     @TempDir
@@ -90,5 +92,27 @@ public class ContractNetNegotiationTest {
         assertEquals(VehicleStatus.EN_ROUTE, closeContractor.zoneState().getVehicle(CLOSE_VEHICLE).getStatus());
         assertTrue(closeContractor.zoneState().hasActiveLoan(CLOSE_VEHICLE));
         assertEquals(VehicleStatus.AVAILABLE, distantContractor.zoneState().getVehicle(DISTANT_VEHICLE).getStatus());
+    }
+
+    @Test
+    void highEmergency_withoutLocalBackup_borrowsVehicleBeyondTenMinutes() throws Exception {
+        TestNode contractor = startContractor(DISTANT_CONTRACTOR, DISTANT_VEHICLE, BEYOND_TOO_FAR_KM);
+        ZoneState initiatorState = ZoneStateFactory.create(tempDir.resolve("initiator.db"), INITIATOR_ZONE);
+        EmergencyDispatcher initiator = createInitiator(initiatorState, FreePort.find(), contractor.port()); // l'altro vicino non ha nessun server in ascolto
+        Emergency emergency = EmergencyFactory.createOpenEmergency(initiatorState, EMERGENCY_ID, Severity.HIGH, EMERGENCY_POSITION, 1);
+        Await.await(initiator.dispatch(emergency));
+        assertEquals(List.of(VehicleAssignment.of(contractor.zoneState().getVehicle(DISTANT_VEHICLE))), emergency.getAssignedVehicles()); // senza riserve il limite dei 10 minuti non vale
+    }
+
+    @Test
+    void highEmergency_withLocalBackup_keepsTheTenMinuteLimitForNeighbors() throws Exception {
+        TestNode contractor = startContractor(DISTANT_CONTRACTOR, DISTANT_VEHICLE, BEYOND_TOO_FAR_KM);
+        ZoneState initiatorState = ZoneStateFactory.create(tempDir.resolve("initiator.db"), INITIATOR_ZONE);
+        Vehicle localBackup = new Vehicle(new VehicleId("local"), VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, BEYOND_TOO_FAR_KM));
+        initiatorState.addVehicle(localBackup); // oltre i 10 minuti: la fase 1 lo tiene come riserva
+        EmergencyDispatcher initiator = createInitiator(initiatorState, FreePort.find(), contractor.port());
+        Emergency emergency = EmergencyFactory.createOpenEmergency(initiatorState, EMERGENCY_ID, Severity.HIGH, EMERGENCY_POSITION, 1);
+        Await.await(initiator.dispatch(emergency));
+        assertEquals(List.of(VehicleAssignment.of(localBackup)), emergency.getAssignedVehicles()); // il vicino è oltre i 10 minuti e non offre nulla: viene attivata la riserva
     }
 }

@@ -11,6 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -54,7 +55,7 @@ public class ContractNetNodeClient {
                 .compose(response -> { // se riceve la risposta
                     if (response.statusCode() == HttpStatus.OK) { // il contractor ha inviato una proposta
                         ProposalSubmission proposal = ProposalSubmission.fromJson(response.bodyAsJsonObject());
-                        log.info("Proposal received from zone {} for emergency {}: {} vehicle(s)", neighborId.value(), cfp.emergencyId().value(), proposal.vehicleOffers().size());
+                        log.info("Proposal received from zone {} for emergency {}: {} vehicle(s), distances {}", neighborId.value(), cfp.emergencyId().value(), proposal.vehicleOffers().size(), proposal.vehicleOffers().stream().map(o -> String.format(Locale.ROOT, "%.1f km", o.distanceKm())).toList());
                         return Future.succeededFuture(Optional.of(proposal)); // restituisce un optional con la proposta
                     }
                     if (response.statusCode() == HttpStatus.NO_CONTENT) {

@@ -9,7 +9,8 @@ const FULL_CIRCLE_DEGREES = 360;
 const ZONE_FILL_OPACITY = 0.12;
 const ROUTE_WEIGHT = 3;
 const ROUTE_OPACITY = 0.7;
-const VEHICLE_ICON_SIZE = 28;
+const VEHICLE_ICON_SIZE = 40;
+const VEHICLE_ICON_ANCHOR = VEHICLE_ICON_SIZE / 2;
 const EMERGENCY_ICON_SIZE = 34;
 const STATUS_AVAILABLE = 'AVAILABLE';
 const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -31,6 +32,10 @@ const EMERGENCY_ICONS = {
     POWER_GRID_FAILURE: '⚡',
 };
 const map = L.map('map');
+const BASE_PANE_Z_INDEX = 420; // sopra le zone (400)
+const ROUTE_PANE_Z_INDEX = 450; // sopra le basi, sotto veicoli ed emergenze (600)
+map.createPane('basePane').style.zIndex = BASE_PANE_Z_INDEX;
+map.createPane('routePane').style.zIndex = ROUTE_PANE_Z_INDEX;
 L.tileLayer(OSM_TILES, {maxZoom: 19, attribution: OSM_ATTRIBUTION}).addTo(map); // crea la mappa
 const routeLayer = L.layerGroup().addTo(map);
 const emergencyMarkers = new Map();
@@ -84,7 +89,7 @@ function zoneBounds(zone) {
 // disegna tutte le basi delle zone nella mappa
 function drawBases() {
     for (const base of bases) {
-        base.marker = L.marker([base.lat, base.lon], {icon: baseIcon(base, null), zIndexOffset: -1000}).addTo(map);
+        base.marker = L.marker([base.lat, base.lon], {icon: baseIcon(base, null), pane: 'basePane'}).addTo(map);
     }
 }
 
@@ -92,7 +97,8 @@ function baseIcon(base, available) {
     const count = available === null ? `${base.total}` : `${available}/${base.total}`;
     return L.divIcon({
         className: '',
-        html: `<span class="base-icon" style="border-color:${zoneColors[base.zoneId]}">${CATEGORY_ICONS[base.category]}<b>${count}</b></span>`,
+        html: `<span class="base-icon" style="border-color:${zoneColors[base.zoneId]}"><span class="base-category-icon">${CATEGORY_ICONS[base.category]}</span><b>${count}</b></span>`,
+        iconSize: [0, 0]
     });
 }
 
@@ -101,15 +107,44 @@ function renderRoutes(vehicles) {
     routeLayer.clearLayers();
     for (const vehicle of vehicles) {
         const target = vehicle.destination; // null se il veicolo non è in movimento
-        if (target) {
-            L.polyline([[vehicle.lat, vehicle.lon], [target.lat, target.lon]], {
+        if (!target) {
+            continue;
+        }
+        const end = isReturningToBase(vehicle) ? routeEndAtBaseEdge(vehicle) : [target.lat, target.lon];
+        if (end) { // null se il veicolo è già dentro l'icona della base
+            L.polyline([[vehicle.lat, vehicle.lon], end], {
                 color: zoneColors[vehicle.zoneId],
                 weight: ROUTE_WEIGHT,
                 opacity: ROUTE_OPACITY,
                 dashArray: '6 8',
+                pane: 'routePane'
             }).addTo(routeLayer);
         }
     }
+}
+
+function isReturningToBase(vehicle) {
+    return vehicle.status === STATUS_AVAILABLE && vehicle.destination !== null;
+}
+
+// calcola il punto in cui la linea incontra il bordo dell'icona della base (null se il veicolo è già dentro l'icona)
+function routeEndAtBaseEdge(vehicle) {
+    const base = bases.find((b) => b.zoneId === vehicle.zoneId && b.category === vehicle.category);
+    const icon = base?.marker.getElement()?.firstElementChild;
+    if (!icon) { // se l'icona non è stata disegnata
+        return [vehicle.destination.lat, vehicle.destination.lon]; // la linea arriva al centro
+    }
+    const {width, height} = icon.getBoundingClientRect();
+    const center = map.latLngToContainerPoint([vehicle.destination.lat, vehicle.destination.lon]);
+    const from = map.latLngToContainerPoint([vehicle.lat, vehicle.lon]);
+    const dx = from.x - center.x;
+    const dy = from.y - center.y;
+    const scale = Math.min(width / 2 / Math.abs(dx), height / 2 / Math.abs(dy));
+    if (scale >= 1) {
+        return null; // il veicolo è dentro l'icona: niente linea
+    }
+    const edge = map.containerPointToLatLng(L.point(center.x + dx * scale, center.y + dy * scale));
+    return [edge.lat, edge.lng];
 }
 
 // aggiorna periodicamente le zone
@@ -251,7 +286,6 @@ function updateBaseBadges(availableAtBase, reachableZones) {
 function createVehicleEntry(vehicle) {
     return {
         marker: L.marker([vehicle.lat, vehicle.lon], {icon: vehicleIcon(vehicle)}).addTo(map),
-        status: vehicle.status,
         from: {lat: vehicle.lat, lon: vehicle.lon},
         to: {lat: vehicle.lat, lon: vehicle.lon},
         startedAt: performance.now(),
@@ -259,19 +293,17 @@ function createVehicleEntry(vehicle) {
 }
 
 function vehicleIcon(vehicle) {
+    const zoneColor = zoneColors[vehicle.zoneId] ?? 'transparent';
     return L.divIcon({
         className: '',
         iconSize: [VEHICLE_ICON_SIZE, VEHICLE_ICON_SIZE],
-        html: `<div class="vehicle-icon state-${vehicle.status.toLowerCase()}">${CATEGORY_ICONS[vehicle.category]}</div>`,
+        iconAnchor: [VEHICLE_ICON_ANCHOR, VEHICLE_ICON_ANCHOR],
+        html: `<div class="vehicle-icon"><span style="--zone-color: ${zoneColor};">${CATEGORY_ICONS[vehicle.category]}</span></div>`,
     });
 }
 
 // aggiorna un veicolo sulla mappa (ma non lo sposta)
 function updateVehicleEntry(entry, vehicle) {
-    if (entry.status !== vehicle.status) {
-        entry.status = vehicle.status;
-        entry.marker.setIcon(vehicleIcon(vehicle));
-    }
     const current = entry.marker.getLatLng();
     entry.from = {lat: current.lat, lon: current.lng};
     entry.to = {lat: vehicle.lat, lon: vehicle.lon};

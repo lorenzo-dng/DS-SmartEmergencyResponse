@@ -46,6 +46,7 @@ public class VehicleLifecycleManagerTest {
     private static final int UNUSED_TIMEOUT_MS = 1;
     private static final int UNUSED_RETRY_MS = 1;
     private static final long EVENT_LOOP_TIMEOUT_SECONDS = 5;
+    private static final double REAL_TIME_SCALE = 1.0;
 
     @TempDir
     Path tempDir;
@@ -60,7 +61,7 @@ public class VehicleLifecycleManagerTest {
         zoneState = ZoneStateFactory.createZone(dbFile);
         VehicleRepository vehicleRepository = new VehicleRepository(new SqliteDatabase(dbFile.toString()));
         NodeClient nodeClient = new NodeClient(vertx, zoneId -> "unused", UNUSED_TIMEOUT_MS, UNUSED_RETRY_MS); // non viene usato, serve solo per il costruttore successivo
-        lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, nodeClient);
+        lifecycleManager = new VehicleLifecycleManager(zoneState, vertx, vehicleRepository, nodeClient, REAL_TIME_SCALE);
     }
 
     @AfterEach

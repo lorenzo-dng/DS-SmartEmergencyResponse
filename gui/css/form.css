@@ -1,16 +1,25 @@
 #form label {
     display: block;
-    margin-bottom: 0.8rem;
-    font-size: 0.85rem;
+    margin-bottom: 1.5rem;
+    font-size: 1.0rem;
 }
 
 #form select,
 #form input {
     display: block;
     width: 100%;
-    margin-top: 0.25rem;
+    margin-top: 0.5rem;
     padding: 0.4rem;
     font: inherit;
+}
+
+#form h2 {
+    margin: 0.8rem 0 1.8rem;
+    font-size: 1.4rem;
+}
+
+#form input::placeholder {
+    font-size: 0.95rem;
 }
 
 #form button {
@@ -18,7 +27,7 @@
     padding: 0.55rem;
     border: 0;
     border-radius: 6px;
-    background: var(--header-bg);
+    background: #334155;
     color: var(--header-fg);
     font: inherit;
     cursor: pointer;
