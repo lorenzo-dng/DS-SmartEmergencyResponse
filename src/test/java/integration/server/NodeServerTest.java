@@ -1,8 +1,9 @@
 package integration.server;
 
+import communication.common.Routes;
 import communication.contractnet.CallForProposal;
 import communication.contractnet.ContractResolution;
-import communication.handoff.ArrivedOnScene;
+import communication.loan.ArrivedOnScene;
 import domain.common.Position;
 import domain.emergency.*;
 import domain.triage.assault.PeopleInvolved;
@@ -105,7 +106,7 @@ public class NodeServerTest {
         TestNode node = createNode();
         Vehicle vehicle = addPoliceVehicle(node, NEAR_KM);
         node.start();
-        HttpResponse<Buffer> response = client.post(node.port(), "/emergencies", assaultReport());
+        HttpResponse<Buffer> response = client.post(node.port(), Routes.EMERGENCIES, assaultReport());
         assertEquals(HTTP_CREATED, response.statusCode());
         EmergencyId createdEmergencyId = new EmergencyId(response.bodyAsJsonObject().getString("emergencyId"));
         Emergency createdEmergency = node.zoneState().getEmergency(createdEmergencyId).orElseThrow();
@@ -116,8 +117,8 @@ public class NodeServerTest {
     void duplicateReport_isRecognized_andReturnsTheSameEmergencyId() throws Exception {
         TestNode node = createNode();
         node.start();
-        String firstEmergencyId = client.post(node.port(), "/emergencies", assaultReport()).bodyAsJsonObject().getString("emergencyId");
-        HttpResponse<Buffer> secondEmergencyId = client.post(node.port(), "/emergencies", assaultReport()); // stessa segnalazione, nello stesso punto
+        String firstEmergencyId = client.post(node.port(), Routes.EMERGENCIES, assaultReport()).bodyAsJsonObject().getString("emergencyId");
+        HttpResponse<Buffer> secondEmergencyId = client.post(node.port(), Routes.EMERGENCIES, assaultReport()); // stessa segnalazione, nello stesso punto
         assertEquals(HTTP_OK, secondEmergencyId.statusCode());
         assertEquals(firstEmergencyId, secondEmergencyId.bodyAsJsonObject().getString("emergencyId"));
     }
@@ -130,21 +131,21 @@ public class NodeServerTest {
         Vehicle vehicle = addPoliceVehicle(node, NEAR_KM);
         node.start();
         CallForProposal cfp = new CallForProposal(EMERGENCY_ID, NEIGHBOR_ZONE, EMERGENCY_POSITION, VehicleCategory.POLICE, 1, false);
-        client.post(node.port(), "/contract-net/call-for-proposal", cfp.toJson()); // emette una richiesta
+        client.post(node.port(), Routes.CALL_FOR_PROPOSAL, cfp.toJson()); // emette una richiesta
         Await.until(() -> vehicle.getStatus() == VehicleStatus.AVAILABLE, EXPIRY_WAIT_MS, "Reservation expired and vehicle is released"); // dopo EXPIRY_WAIT_MS il veicolo del contractor torna AVAILABLE
         ContractResolution resolution = new ContractResolution(EMERGENCY_ID, VehicleCategory.POLICE, NEIGHBOR_ZONE, List.of(vehicle.getId()));
-        HttpResponse<Buffer> response = client.post(node.port(), "/contract-net/resolution", resolution.toJson()); // emetta la risposta
+        HttpResponse<Buffer> response = client.post(node.port(), Routes.RESOLUTION, resolution.toJson()); // emetta la risposta
         assertEquals(HTTP_EXPIRED, response.statusCode());
     }
 
-    // Contract Net: nodo come initiator
+    // Prestiti: nodo come initiator
 
     @Test
     void arrivalOfUnexpectedVehicle_whenNoSlotIsUncovered_isRejectedWithConflict() throws Exception {
         TestNode node = createNode();
         addEmergencyCoveredByBorrowedVehicle(node);
         node.start();
-        HttpResponse<Buffer> response = client.post(node.port(), "/contract-net/arrived-on-scene", arrivalOf(UNEXPECTED_VEHICLE));
+        HttpResponse<Buffer> response = client.post(node.port(), Routes.ARRIVED_ON_SCENE, arrivalOf(UNEXPECTED_VEHICLE));
         assertEquals(HTTP_CONFLICT, response.statusCode());
     }
 
@@ -153,7 +154,7 @@ public class NodeServerTest {
         TestNode node = createNode();
         addEmergencyCoveredByBorrowedVehicle(node);
         node.start();
-        HttpResponse<Buffer> response = client.post(node.port(), "/contract-net/arrived-on-scene", arrivalOf(BORROWED_VEHICLE));
+        HttpResponse<Buffer> response = client.post(node.port(), Routes.ARRIVED_ON_SCENE, arrivalOf(BORROWED_VEHICLE));
         assertEquals(HTTP_NO_CONTENT, response.statusCode());
     }
 }

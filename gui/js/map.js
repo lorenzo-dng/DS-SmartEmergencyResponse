@@ -3,6 +3,12 @@
 // motore della mappa e stato in tempo reale
 
 const POLL_INTERVAL_MS = 500;
+const FETCH_TIMEOUT_MS = 1500; // oltre questo tempo la zona è considerata non raggiungibile
+const latestResults = new Map();
+const MIN_ANIMATION_MS = POLL_INTERVAL_MS / 2;
+const MAX_ANIMATION_MS = POLL_INTERVAL_MS * 2;
+const ANIMATION_STRETCH = 1.1; // un po' più lenta dell'intervallo tra i dati: il veicolo non si ferma ad aspettare
+let renderScheduled = false;
 const API_PREFIX = '/api';
 const HTTP_NOT_FOUND = 404;
 const FULL_CIRCLE_DEGREES = 360;
@@ -147,40 +153,55 @@ function routeEndAtBaseEdge(vehicle) {
     return [edge.lat, edge.lng];
 }
 
-// aggiorna periodicamente le zone
-async function pollLoop() {
-    try {
-        await poll();
-    } catch (error) {
-        console.error("Error while updating the map:", error);
+// ogni zona ha il proprio ciclo: una zona lenta o spenta non rallenta le altre
+async function pollZoneLoop(zone) {
+    latestResults.set(zone.id, await fetchSnapshot(zone));
+    scheduleRender(); // si ridisegna quando arrivano i dati, non su un timer separato
+    setTimeout(() => pollZoneLoop(zone), POLL_INTERVAL_MS);
+}
+
+// raggruppa in un solo rendering più arrivi di dati nello stesso frame
+function scheduleRender() {
+    if (!renderScheduled) {
+        renderScheduled = true;
+        requestAnimationFrame(() => {
+            renderScheduled = false;
+            renderAllZones();
+        });
     }
-    setTimeout(pollLoop, POLL_INTERVAL_MS);
 }
 
 // aggiorna lo stato delle zone (solo quelle per cui c'è connessione con la gui)
-async function poll() {
-    const results = await Promise.all(grid.zones.map(fetchSnapshot));
-    renderNodeStatus(results);
-    const vehicles = [];
-    const emergencies = [];
-    const reachableZones = new Set();
-    for (const {zone, snapshot} of results) {
-        if (snapshot) {
-            reachableZones.add(zone.id);
-            // Ogni nodo riporta i propri veicoli (anche se in prestito) e le emergenze della propria zona
-            vehicles.push(...snapshot.vehicles.map((v) => ({...v, zoneId: zone.id})));
-            emergencies.push(...snapshot.emergencies);
+function renderAllZones() {
+    try {
+        const results = grid.zones.map((zone) => latestResults.get(zone.id) ?? {
+            zone,
+            status: 'unknown',
+            snapshot: null
+        });
+        renderNodeStatus(results);
+        const vehicles = [];
+        const emergencies = [];
+        const reachableZones = new Set();
+        for (const {zone, snapshot} of results) {
+            if (snapshot) {
+                reachableZones.add(zone.id);
+                vehicles.push(...snapshot.vehicles.map((v) => ({...v, zoneId: zone.id})));
+                emergencies.push(...snapshot.emergencies);
+            }
         }
+        renderEmergencies(emergencies);
+        renderVehicles(vehicles, reachableZones);
+        renderRoutes(vehicles);
+    } catch (error) {
+        console.error("Error while updating the map:", error);
     }
-    renderEmergencies(emergencies);
-    renderVehicles(vehicles, reachableZones);
-    renderRoutes(vehicles);
 }
 
 // recupera lo stato di una zona
 async function fetchSnapshot(zone) {
     try {
-        const response = await fetch(`${API_PREFIX}/${zone.id}/snapshot`);
+        const response = await fetch(`${API_PREFIX}/${zone.id}/snapshot`, {signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)});
         if (response.ok) {
             return {zone, status: 'up', snapshot: await response.json()};
         }
@@ -266,6 +287,11 @@ function splitByBase(vehicles) {
     return {availableAtBase, awayFromBase};
 }
 
+// controlla se un veicolo è alla base
+function isAtBase(vehicle) {
+    return vehicle.status === STATUS_AVAILABLE && vehicle.destination === null;
+}
+
 // chiave di una base dei veicoli
 function baseKey(zoneId, category) {
     return `${zoneId}|${category}`;
@@ -284,11 +310,14 @@ function updateBaseBadges(availableAtBase, reachableZones) {
 
 // crea un oggetto veicolo con determinate informazioni
 function createVehicleEntry(vehicle) {
+    const now = performance.now();
     return {
         marker: L.marker([vehicle.lat, vehicle.lon], {icon: vehicleIcon(vehicle)}).addTo(map),
         from: {lat: vehicle.lat, lon: vehicle.lon},
         to: {lat: vehicle.lat, lon: vehicle.lon},
-        startedAt: performance.now(),
+        startedAt: now,
+        duration: POLL_INTERVAL_MS,
+        lastChangeAt: now,
     };
 }
 
@@ -302,23 +331,25 @@ function vehicleIcon(vehicle) {
     });
 }
 
-// aggiorna un veicolo sulla mappa (ma non lo sposta)
+// aggiorna un veicolo sulla mappa (ma non lo sposta) solo se è arrivata una nuova posizione
 function updateVehicleEntry(entry, vehicle) {
+    if (vehicle.lat === entry.to.lat && vehicle.lon === entry.to.lon) {
+        return; // nessun dato nuovo: l'animazione in corso prosegue
+    }
+    const now = performance.now();
     const current = entry.marker.getLatLng();
+    const interval = Math.min(MAX_ANIMATION_MS, Math.max(MIN_ANIMATION_MS, now - entry.lastChangeAt)); // intervallo reale tra gli ultimi due aggiornamenti
     entry.from = {lat: current.lat, lon: current.lng};
     entry.to = {lat: vehicle.lat, lon: vehicle.lon};
-    entry.startedAt = performance.now();
-}
-
-// controlla se un veicolo è alla base
-function isAtBase(vehicle) {
-    return vehicle.status === STATUS_AVAILABLE && vehicle.destination === null;
+    entry.duration = interval * ANIMATION_STRETCH;
+    entry.startedAt = now;
+    entry.lastChangeAt = now;
 }
 
 // fa muovere il veicolo sulla mappa ogni 500 ms
 function animate(now) {
     for (const entry of vehicleMarkers.values()) {
-        const fraction = Math.min(1, (now - entry.startedAt) / POLL_INTERVAL_MS);
+        const fraction = Math.min(1, Math.max(0, (now - entry.startedAt) / entry.duration));
         entry.marker.setLatLng([
             entry.from.lat + (entry.to.lat - entry.from.lat) * fraction,
             entry.from.lon + (entry.to.lon - entry.from.lon) * fraction,
@@ -336,7 +367,7 @@ async function start() {
     drawBases();
     document.dispatchEvent(new Event('configuration-loaded'));
     requestAnimationFrame(animate);
-    await pollLoop();
+    grid.zones.forEach(pollZoneLoop);
 }
 
 start().catch((error) => {

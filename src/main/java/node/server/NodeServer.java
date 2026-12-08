@@ -6,9 +6,9 @@ import communication.contractnet.CallForProposal;
 import communication.contractnet.ContractResolution;
 import communication.contractnet.ProposalSubmission;
 import communication.emergency.EmergencyRequest;
-import communication.handoff.ArrivedOnScene;
-import communication.handoff.InterventionCompleted;
-import communication.handoff.OnSceneDeadline;
+import communication.loan.ArrivedOnScene;
+import communication.loan.InterventionCompleted;
+import communication.loan.OnSceneDeadline;
 import domain.emergency.Emergency;
 import domain.emergency.EmergencyId;
 import io.vertx.core.Future;
@@ -18,12 +18,14 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
 import io.vertx.ext.web.handler.BodyHandler;
+import node.contractor.Contractor;
+import node.contractor.ResolutionOutcome;
 import node.vehicle.VehicleLifecycleManager;
+import node.vehicle.VehicleRecovery;
 import node.zone.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,27 +34,37 @@ public class NodeServer extends VerticleBase {
 
     private final int port;
     private final ZoneState zoneState;
+    private final LocalAssignment localAssignment;
     private final Contractor contractor;
     private final VehicleLifecycleManager lifecycleManager;
     private final EmergencyDispatcher emergencyDispatcher;
+    private final VehicleRecovery recovery;
     private static final Logger log = LoggerFactory.getLogger(NodeServer.class);
 
-    public NodeServer(int port, ZoneState zoneState, Contractor contractor, VehicleLifecycleManager lifecycleManager, EmergencyDispatcher emergencyDispatcher) {
+    public NodeServer(int port, ZoneState zoneState, LocalAssignment localAssignment, Contractor contractor, VehicleLifecycleManager lifecycleManager, EmergencyDispatcher emergencyDispatcher, VehicleRecovery recovery) {
         this.port = port;
         this.zoneState = zoneState;
+        this.localAssignment = localAssignment;
         this.contractor = contractor;
         this.lifecycleManager = lifecycleManager;
         this.emergencyDispatcher = emergencyDispatcher;
+        this.recovery = recovery;
     }
 
     // avvia il nodo
     @Override
     public Future<?> start() {
-        lifecycleManager.recoverAfterCrash(); // ricostruisce il comportamento dei veicoli durante il crash e rinvia ai vicini completamenti e scadenze non confermati
-        emergencyDispatcher.resendUnconfirmedResolutions(); // l'initiator rinvia ai contractor le conferme non ancora ricevute (fase 3)
+        recoverNode();
         lifecycleManager.start(); // avvia la navigazione dei veicoli in movimento
         lifecycleManager.startCheckpointing(); // avvia il salvataggio periodico dei checkpoint dei veicoli
         return startHttpServer(); // avvia il server
+    }
+
+    // ripristina il nodo dopo un crash
+    private void recoverNode() {
+        recovery.recoverAfterCrash(); // ricostruisce il comportamento dei veicoli durante il crash e rinvia ai vicini completamenti e scadenze non confermati
+        emergencyDispatcher.resendUnconfirmedResolutions(); // l'initiator rinvia ai contractor le conferme non ancora ricevute (fase 3)
+        emergencyDispatcher.redispatchUncoveredEmergencies(); // riprende la gestione delle emergenze rimaste scoperte
     }
 
     // avvia il server http del nodo
@@ -177,15 +189,15 @@ public class NodeServer extends VerticleBase {
 
     // registra la segnalazione come seconda osservazione di un'emergenza già aperta: aggiorna gravità (media) e veicoli richiesti, e tenta di assegnare gli eventuali veicoli aggiuntivi (fasi 1 e 2)
     private void registerRequest(Emergency emergency, EmergencyRequest request) {
-        emergency.updateRequest(request.triage().severity(), request.triage().vehiclesNeeded());
+        emergency.updateRequest(request.triage().severity(), request.triage().vehiclesNeeded(), zoneState.categoriesOnScene(emergency));
         log.info("Report merged into emergency {}: severity now {}, requires {}", emergency.getId().value(), emergency.getSeverity(), emergency.getRequiredVehicles());
         zoneState.saveEmergency(emergency); // salva l'emergenza aggiornata nel db
-        zoneState.handleUpdatedEmergency(emergency); // aggiorna l'emergenza
+        localAssignment.handleUpdatedEmergency(emergency); // aggiorna l'emergenza
     }
 
     // crea la nuova emergenza e avvia le fasi 1, 2, 3
     private Emergency createEmergency(EmergencyRequest request) {
-        Emergency emergency = new Emergency(new EmergencyId(UUID.randomUUID().toString()), request.type(), request.position(), zoneState.getZoneId(), Instant.now());
+        Emergency emergency = new Emergency(new EmergencyId(UUID.randomUUID().toString()), request.type(), request.position(), zoneState.getZoneId());
         emergency.setSeverity(request.triage().severity()); // gravità determinata dal triage
         emergency.setRequiredVehicles(request.triage().vehiclesNeeded()); // veicoli richiesti determinati dal triage
         zoneState.addEmergency(emergency); // registra l'emergenza e la salva nel db

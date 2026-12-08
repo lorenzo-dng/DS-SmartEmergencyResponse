@@ -1,4 +1,4 @@
-package node.zone;
+package node.contractor;
 
 // esito dell'elaborazione di una ContractResolution da parte del contractor
 public enum ResolutionOutcome {

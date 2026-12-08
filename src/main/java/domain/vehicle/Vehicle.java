@@ -1,7 +1,6 @@
 package domain.vehicle;
 
 import domain.common.Position;
-import domain.zone.ZoneId;
 
 public class Vehicle {
     private final VehicleId id;
@@ -55,6 +54,16 @@ public class Vehicle {
 
     public void setStatus(VehicleStatus status) {
         this.status = status;
+    }
+
+    // vero se il veicolo è alla base: libero e senza destinazione
+    public boolean isAtBase() {
+        return status == VehicleStatus.AVAILABLE && destination == null;
+    }
+
+    // vero se il veicolo è in viaggio: verso l'emergenza (EN_ROUTE) oppure verso la base (libero, ma con una destinazione)
+    public boolean isTravelling() {
+        return status == VehicleStatus.EN_ROUTE || (status == VehicleStatus.AVAILABLE && destination != null);
     }
 
 }

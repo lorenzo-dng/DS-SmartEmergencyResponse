@@ -18,7 +18,7 @@ public final class EmergencyFactory {
 
     // crea un emergenza che richiede il numero indicato di veicoli della polizia
     public static Emergency createOpenEmergency(ZoneState zoneState, EmergencyId id, EmergencyType type, Severity severity, Position position, int policeQuantity) {
-        Emergency emergency = new Emergency(id, type, position, ZoneStateFactory.ZONE_ID, Instant.now());
+        Emergency emergency = new Emergency(id, type, position, ZoneStateFactory.ZONE_ID);
         emergency.setSeverity(severity);
         emergency.setRequiredVehicles(List.of(new VehicleRequirement(VehicleCategory.POLICE, policeQuantity)));
         zoneState.addEmergency(emergency);

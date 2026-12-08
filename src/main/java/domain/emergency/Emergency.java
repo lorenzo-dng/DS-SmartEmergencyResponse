@@ -5,7 +5,6 @@ import domain.vehicle.VehicleCategory;
 import domain.vehicle.VehicleId;
 import domain.zone.ZoneId;
 
-import java.time.Instant;
 import java.util.*;
 
 public class Emergency {
@@ -13,7 +12,6 @@ public class Emergency {
     private final EmergencyType type;
     private final Position position;
     private final ZoneId zone;
-    private final Instant localTimestamp;
     private Severity severity;
     private List<VehicleRequirement> requiredVehicles;
     private final List<VehicleAssignment> assignedVehicles;
@@ -22,12 +20,11 @@ public class Emergency {
     private Long agingSince; // istante (in ms) in cui è iniziato l'accumulo dell'aging (può essere null)
     private EmergencyStatus status;
 
-    public Emergency(EmergencyId id, EmergencyType type, Position position, ZoneId zone, Instant localTimestamp) {
+    public Emergency(EmergencyId id, EmergencyType type, Position position, ZoneId zone) {
         this.id = id;
         this.type = type;
         this.position = position;
         this.zone = zone;
-        this.localTimestamp = localTimestamp;
         this.requiredVehicles = new ArrayList<>();
         this.assignedVehicles = new ArrayList<>();
         this.completedVehicles = new ArrayList<>();
@@ -50,10 +47,6 @@ public class Emergency {
 
     public ZoneId getZone() {
         return zone;
-    }
-
-    public Instant getLocalTimestamp() {
-        return localTimestamp;
     }
 
     public Severity getSeverity() {
@@ -93,11 +86,6 @@ public class Emergency {
     // restituisce una lista di sola lettura dei veicoli che hanno completato l'intervento
     public List<VehicleAssignment> getCompletedVehicles() {
         return Collections.unmodifiableList(completedVehicles);
-    }
-
-    // restituisce il numero di veicoli di una categoria che hanno già completato l'intervento sull'emergenza
-    public int getCompletedCount(VehicleCategory category) {
-        return (int) completedVehicles.stream().filter(assignment -> assignment.category() == category).count();
     }
 
     // restituisce il numero di veicoli di una categoria attualmente assegnati all'emergenza
@@ -153,9 +141,14 @@ public class Emergency {
         return completedVehicles.size();
     }
 
-    // verifica se per ogni categoria richiesta i veicoli necessari hanno completato il proprio intervento
+    // verifica se i veicoli di tutte le categorie richieste hanno completato l'intervento sull'emergenza
     private boolean isFullyServed() {
         return !requiredVehicles.isEmpty() && requiredVehicles.stream().allMatch(requirement -> getCompletedCount(requirement.category()) >= requirement.quantity());
+    }
+
+    // restituisce il numero di veicoli di una categoria che hanno già completato l'intervento sull'emergenza
+    public int getCompletedCount(VehicleCategory category) {
+        return (int) completedVehicles.stream().filter(assignment -> assignment.category() == category).count();
     }
 
     // aggiorna l'aging
@@ -198,23 +191,43 @@ public class Emergency {
         updateStatus();
     }
 
-    // gestisce una successiva richiesta della stessa emergenza
-    public void updateRequest(Severity newSeverity, List<VehicleRequirement> newRequirements) {
+    // gestisce una successiva richiesta della stessa emergenza: le categorie con un veicolo già sul posto non cambiano più (la valutazione passa a chi è sul posto)
+    public void updateRequest(Severity newSeverity, List<VehicleRequirement> newRequirements, Set<VehicleCategory> categoriesOnScene) {
         if (status == EmergencyStatus.CLOSED) {
             throw new IllegalStateException("Cannot modify a closed emergency: " + id);
         }
+        if (everyRequiredCategoryHasVehicleOnScene(categoriesOnScene)) {
+            return; // la segnalazione non ha effetto
+        }
         severity = averageSeverity(severity, newSeverity);
-        Map<VehicleCategory, Integer> requirementsByCategory = new LinkedHashMap<>(); // veicoli richiesti per categoria
-        for (VehicleRequirement requirement : requiredVehicles) { // per ogni veicolo già richiesto
-            requirementsByCategory.merge(requirement.category(), requirement.quantity(), Math::max); // confronta il valore presente nella mappa requirementsByCategory (se esiste) con quello in requiredVehicles, e sceglie il massimo e aggiorna requirementsByCategory
-        }
-        for (VehicleRequirement requirement : newRequirements) { // per ogni veicolo richiesto dalla nuova segnalazione
-            requirementsByCategory.merge(requirement.category(), requirement.quantity(), Math::max); // confronta il valore presente nella mappa requirementsByCategory (se esiste) con quello in newRequirements, sceglie il massimo e aggiorna requirementsByCategory
-        }
-        List<VehicleRequirement> mergedRequirements = new ArrayList<>();
-        requirementsByCategory.forEach((category, quantity) -> mergedRequirements.add(new VehicleRequirement(category, quantity)));
-        requiredVehicles = mergedRequirements; // sostituisce la lista originale con la nuova
+        requiredVehicles = mergeRequirements(newRequirements, categoriesOnScene);
         updateStatus(); // la nuova richiesta può rendere l'emergenza di nuovo "in attesa"
+    }
+
+    private boolean everyRequiredCategoryHasVehicleOnScene(Set<VehicleCategory> categoriesOnScene) {
+        return requiredVehicles.stream().allMatch(requirement -> categoriesOnScene.contains(requirement.category()));
+    }
+
+    // unisce i veicoli già richiesti con quelli della nuova segnalazione (massimo per categoria), rispettando le categorie già sul posto
+    private List<VehicleRequirement> mergeRequirements(List<VehicleRequirement> newRequirements, Set<VehicleCategory> categoriesOnScene) {
+        Map<VehicleCategory, Integer> quantityByCategory = new LinkedHashMap<>();
+        for (VehicleRequirement requirement : requiredVehicles) {
+            quantityByCategory.merge(requirement.category(), requirement.quantity(), Math::max);
+        }
+        for (VehicleRequirement requirement : newRequirements) {
+            boolean alreadyRequired = quantityByCategory.containsKey(requirement.category());
+            if (canBeChangedByReport(requirement.category(), alreadyRequired, categoriesOnScene)) {
+                quantityByCategory.merge(requirement.category(), requirement.quantity(), Math::max); // aggiunge la categoria se manca, altrimenti tiene il massimo (il numero non si abbassa mai)
+            }
+        }
+        List<VehicleRequirement> merged = new ArrayList<>();
+        quantityByCategory.forEach((category, quantity) -> merged.add(new VehicleRequirement(category, quantity)));
+        return merged;
+    }
+
+    // una categoria già richiesta si alza solo se nessun suo veicolo è sul posto; una categoria nuova si aggiunge solo se non c'è ancora nessun veicolo sul posto
+    private static boolean canBeChangedByReport(VehicleCategory category, boolean alreadyRequired, Set<VehicleCategory> categoriesOnScene) {
+        return alreadyRequired ? !categoriesOnScene.contains(category) : categoriesOnScene.isEmpty();
     }
 
     // calcola la media, arrotondata per difetto, tra le due gravità dell'emergenza
@@ -229,8 +242,10 @@ public class Emergency {
     }
 
     // ricostruisce un'emergenza salvata nel db prima del crash, con lo stato e l'aging che aveva
-    public static Emergency restore(EmergencyId id, EmergencyType type, Position position, ZoneId zone, Instant localTimestamp, Severity severity, List<VehicleRequirement> requiredVehicles, List<VehicleAssignment> assignedVehicles, long agingAtSave, long savedAtMillis, EmergencyStatus status, List<VehicleAssignment> completedVehicles) {
-        Emergency emergency = new Emergency(id, type, position, zone, localTimestamp);
+    public static Emergency restore(EmergencyId id, EmergencyType type, Position position, ZoneId zone, Severity
+                                            severity, List<VehicleRequirement> requiredVehicles, List<VehicleAssignment> assignedVehicles,
+                                    long agingAtSave, long savedAtMillis, EmergencyStatus status, List<VehicleAssignment> completedVehicles) {
+        Emergency emergency = new Emergency(id, type, position, zone);
         emergency.severity = severity;
         emergency.requiredVehicles = new ArrayList<>(requiredVehicles);
         emergency.assignedVehicles.addAll(assignedVehicles);

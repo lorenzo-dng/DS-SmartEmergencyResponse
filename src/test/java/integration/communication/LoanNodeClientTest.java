@@ -1,8 +1,8 @@
 package integration.communication;
 
-import communication.handoff.ArrivedOnScene;
-import communication.handoff.InterventionCompleted;
-import communication.handoff.NodeClient;
+import communication.loan.ArrivedOnScene;
+import communication.loan.InterventionCompleted;
+import communication.loan.LoanNodeClient;
 import domain.emergency.EmergencyId;
 import domain.vehicle.VehicleCategory;
 import domain.vehicle.VehicleId;
@@ -24,7 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // integration tests: NodeClient reale verso un server HTTP finto, che risponde con i codici scelti dal test
-public class NodeClientTest {
+public class LoanNodeClientTest {
 
     private static final int HTTP_NO_CONTENT = 204;
     private static final int HTTP_CONFLICT = 409;
@@ -61,8 +61,8 @@ public class NodeClientTest {
         return port;
     }
 
-    private NodeClient clientFor(int port) {
-        return new NodeClient(vertx, zoneId -> "localhost:" + port, REQUEST_TIMEOUT_MS, RETRY_INTERVAL_MS);
+    private LoanNodeClient clientFor(int port) {
+        return new LoanNodeClient(vertx, zoneId -> "localhost:" + port, REQUEST_TIMEOUT_MS, RETRY_INTERVAL_MS);
     }
 
     @Test

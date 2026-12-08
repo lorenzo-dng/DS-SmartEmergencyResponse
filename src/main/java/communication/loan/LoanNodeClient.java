@@ -1,4 +1,4 @@
-package communication.handoff;
+package communication.loan;
 
 import communication.common.HttpStatus;
 import communication.common.Routes;
@@ -13,17 +13,17 @@ import org.slf4j.LoggerFactory;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
 
-// notifiche tra contractor e initiator durante l'handoff (arrivo, scadenza, completamento): ogni messaggio viene ritentato a intervalli finché non arriva una risposta definitiva
-public class NodeClient {
+// notifiche tra contractor e initiator durante il prestito del veicolo (arrivo, scadenza, completamento): ogni messaggio viene ritentato a intervalli finché non arriva una risposta definitiva
+public class LoanNodeClient {
 
     private final Vertx vertx;
     private final WebClient webClient; // contiene il client http
     private final Function<ZoneId, String> addressResolver; // riferimento al metodo addressFor in NodeConfig (zoneId -> stringa)
     private final int timeoutMs; // timeout che stabilisce quanto tempo aspettare una risposta
     private final int retryIntervalMs; // intervallo tra un tentativo e il successivo
-    private static final Logger log = LoggerFactory.getLogger(NodeClient.class);
+    private static final Logger log = LoggerFactory.getLogger(LoanNodeClient.class);
 
-    public NodeClient(Vertx vertx, Function<ZoneId, String> addressResolver, int timeoutMs, int retryIntervalMs) {
+    public LoanNodeClient(Vertx vertx, Function<ZoneId, String> addressResolver, int timeoutMs, int retryIntervalMs) {
         this.vertx = vertx;
         this.webClient = WebClient.create(vertx, new WebClientOptions().setConnectTimeout(timeoutMs));
         this.addressResolver = addressResolver;

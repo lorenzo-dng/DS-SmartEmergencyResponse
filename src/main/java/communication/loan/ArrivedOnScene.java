@@ -1,4 +1,4 @@
-package communication.handoff;
+package communication.loan;
 
 import domain.emergency.EmergencyId;
 import domain.vehicle.VehicleCategory;

@@ -14,7 +14,9 @@ import domain.zone.ZoneId;
 import integration.testkit.*;
 import io.vertx.core.Vertx;
 import node.topology.ZoneGridFactory;
+import node.zone.CrossZoneAssignment;
 import node.zone.EmergencyDispatcher;
+import node.zone.LocalAssignment;
 import node.zone.ZoneState;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,7 +79,9 @@ public class ContractNetNegotiationTest {
         Map<ZoneId, Integer> ports = Map.of(CLOSE_CONTRACTOR, closePort, DISTANT_CONTRACTOR, distantPort, UNREACHABLE_NEIGHBOR, FreePort.find());
         Set<ZoneId> neighbors = ports.keySet();
         ContractNetNodeClient client = new ContractNetNodeClient(vertx, zone -> "localhost:" + ports.get(zone), NEIGHBOR_TIMEOUT_MS);
-        return new EmergencyDispatcher(initiatorState, client, neighbors);
+        LocalAssignment localAssignment = new LocalAssignment(initiatorState);
+        CrossZoneAssignment crossZoneAssignment = new CrossZoneAssignment(initiatorState, localAssignment, client, neighbors);
+        return new EmergencyDispatcher(initiatorState, localAssignment, crossZoneAssignment);
     }
 
     @Test

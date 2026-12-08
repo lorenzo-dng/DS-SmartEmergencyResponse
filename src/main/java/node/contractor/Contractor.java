@@ -1,10 +1,9 @@
-package node.zone;
+package node.contractor;
 
 import communication.contractnet.CallForProposal;
 import communication.contractnet.ContractResolution;
 import communication.contractnet.ProposalSubmission;
 import communication.contractnet.VehicleOffer;
-import communication.handoff.NodeClient;
 import domain.common.Position;
 import domain.emergency.EmergencyId;
 import domain.utils.GeoUtils;
@@ -15,6 +14,8 @@ import domain.vehicle.VehicleStatus;
 import io.vertx.core.Vertx;
 import node.persistence.ActiveLoan;
 import node.persistence.VehicleRepository;
+import node.zone.AssignmentCosts;
+import node.zone.ZoneState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 

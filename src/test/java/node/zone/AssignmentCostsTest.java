@@ -45,7 +45,7 @@ public class AssignmentCostsTest {
     }
     // crea un emergenza di tipo ASSAULT
     private static Emergency createOpenEmergency(Severity severity, Position position) {
-        Emergency emergency = new Emergency(new EmergencyId("e"), EmergencyType.ASSAULT, position, ZONE, Instant.now());
+        Emergency emergency = new Emergency(new EmergencyId("e"), EmergencyType.ASSAULT, position, ZONE);
         emergency.setSeverity(severity);
         return emergency;
     }

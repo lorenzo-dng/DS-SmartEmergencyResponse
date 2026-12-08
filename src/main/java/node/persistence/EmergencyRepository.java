@@ -34,7 +34,6 @@ public class EmergencyRepository {
                 "lat REAL NOT NULL," +
                 "lon REAL NOT NULL," +
                 "zone_id TEXT NOT NULL," +
-                "local_timestamp TEXT NOT NULL," +
                 "severity TEXT," +
                 "status TEXT NOT NULL," +
                 "completed_vehicles TEXT NOT NULL," +
@@ -56,28 +55,27 @@ public class EmergencyRepository {
     public void save(Connection conn, Emergency emergency, Map<VehicleId, BorrowedVehicleInfo> borrowedVehicles, Map<VehicleCategory, List<VehicleId>> arrivals) throws SQLException {
         // query sql
         String sql = "INSERT OR REPLACE INTO emergencies" +
-                "(id, type, lat, lon, zone_id, local_timestamp, severity, status, completed_vehicles, aging_millis, saved_at, required_vehicles, assigned_vehicles, borrowed_vehicles, arrivals)" + // colonne
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"; // valori ancora da specificare (segnaposti)
+                "(id, type, lat, lon, zone_id, severity, status, completed_vehicles, aging_millis, saved_at, required_vehicles, assigned_vehicles, borrowed_vehicles, arrivals)" + // colonne
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"; // valori ancora da specificare (segnaposti)
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, emergency.getId().value()); // riempie il primo segnaposto
             ps.setString(2, emergency.getType().name());
             ps.setDouble(3, emergency.getPosition().latitude());
             ps.setDouble(4, emergency.getPosition().longitude());
             ps.setString(5, emergency.getZone().value());
-            ps.setString(6, emergency.getLocalTimestamp().toString());
             if (emergency.getSeverity() != null) {
-                ps.setString(7, emergency.getSeverity().name());
+                ps.setString(6, emergency.getSeverity().name());
             } else {
-                ps.setNull(7, Types.VARCHAR);
+                ps.setNull(6, Types.VARCHAR);
             }
-            ps.setString(8, emergency.getStatus().name());
-            ps.setString(9, assignmentsToJson(emergency.getCompletedVehicles()));
-            ps.setLong(10, emergency.getAgingTime()); // aging totale adesso
-            ps.setLong(11, System.currentTimeMillis()); // istante del salvataggio
-            ps.setString(12, requirementsToJson(emergency.getRequiredVehicles()));
-            ps.setString(13, assignmentsToJson(emergency.getAssignedVehicles()));
-            ps.setString(14, borrowedToJson(borrowedVehicles));
-            ps.setString(15, arrivalsToJson(arrivals));
+            ps.setString(7, emergency.getStatus().name());
+            ps.setString(8, assignmentsToJson(emergency.getCompletedVehicles()));
+            ps.setLong(9, emergency.getAgingTime()); // aging totale adesso
+            ps.setLong(10, System.currentTimeMillis()); // istante del salvataggio
+            ps.setString(11, requirementsToJson(emergency.getRequiredVehicles()));
+            ps.setString(12, assignmentsToJson(emergency.getAssignedVehicles()));
+            ps.setString(13, borrowedToJson(borrowedVehicles));
+            ps.setString(14, arrivalsToJson(arrivals));
             ps.executeUpdate();
         }
     }
@@ -94,7 +92,7 @@ public class EmergencyRepository {
     // ricarica tutte le emergenze aperte al riavvio del nodo dopo il crash
     public List<EmergencySnapshot> loadAll() {
         List<EmergencySnapshot> snapshots = new ArrayList<>();
-        String sql = "SELECT id, type, lat, lon, zone_id, local_timestamp, severity, status, completed_vehicles, aging_millis, saved_at, required_vehicles, assigned_vehicles, borrowed_vehicles, arrivals FROM emergencies"; // query sql
+        String sql = "SELECT id, type, lat, lon, zone_id, severity, status, completed_vehicles, aging_millis, saved_at, required_vehicles, assigned_vehicles, borrowed_vehicles, arrivals FROM emergencies"; // query sql
         try (Connection conn = database.open();
              Statement stmt = conn.createStatement();
              ResultSet rs = stmt.executeQuery(sql)) { // esegue la query e restituisce i risultati delle colonne (righe)
@@ -105,7 +103,6 @@ public class EmergencyRepository {
                         EmergencyType.valueOf(rs.getString("type")),
                         new Position(rs.getDouble("lat"), rs.getDouble("lon")),
                         new ZoneId(rs.getString("zone_id")),
-                        Instant.parse(rs.getString("local_timestamp")),
                         severity != null ? Severity.valueOf(severity) : null,
                         requirementsFromJson(rs.getString("required_vehicles")),
                         assignmentsFromJson(rs.getString("assigned_vehicles")),
