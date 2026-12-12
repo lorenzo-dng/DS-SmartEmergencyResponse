@@ -47,9 +47,8 @@ public class ContractNetNegotiationTest {
     private static final double CLOSE_KM = 3.0; // distanza dall'emergenza (entro la soglia dei 10 minuti per le HIGH)
     private static final double DISTANT_KM = 5.0;
     private static final double BEYOND_TOO_FAR_KM = 12.0; // oltre la soglia dei 10 minuti per le HIGH (a 50 km/h)
-    private static final double FARTHER_BEYOND_KM = 14.0; // un secondo veicolo, ancora più lontano
     private static final int NEIGHBOR_TIMEOUT_MS = 2_000; // anche il vicino irraggiungibile non può bloccare la negoziazione oltre questo tempo
-
+    private static final long TIMEOUT_TOLERANCE_MS = 300; // margine di misura sul tempo trascorso
     @TempDir
     Path tempDir;
     private Vertx vertx;
@@ -82,6 +81,13 @@ public class ContractNetNegotiationTest {
         LocalAssignment localAssignment = new LocalAssignment(initiatorState);
         CrossZoneAssignment crossZoneAssignment = new CrossZoneAssignment(initiatorState, localAssignment, client, neighbors);
         return new EmergencyDispatcher(initiatorState, localAssignment, crossZoneAssignment);
+    }
+
+    // avvia un server che accetta le richieste ma non risponde mai: simula un nodo bloccato o una partizione di rete
+    private int startMuteServer() throws Exception {
+        int port = FreePort.find();
+        Await.await(vertx.createHttpServer().requestHandler(request -> { }).listen(port));
+        return port;
     }
 
     @Test
@@ -118,5 +124,19 @@ public class ContractNetNegotiationTest {
         Emergency emergency = EmergencyFactory.createOpenEmergency(initiatorState, EMERGENCY_ID, Severity.HIGH, EMERGENCY_POSITION, 1);
         Await.await(initiator.dispatch(emergency));
         assertEquals(List.of(VehicleAssignment.of(localBackup)), emergency.getAssignedVehicles()); // il vicino è oltre i 10 minuti e non offre nulla: viene attivata la riserva
+    }
+
+    @Test
+    void neighborThatNeverAnswers_isIgnoredAfterTheTimeout_andTheOtherOfferIsUsed() throws Exception {
+        int mutePort = startMuteServer(); // CLOSE_CONTRACTOR accetta la connessione ma non risponde
+        TestNode contractor = startContractor(DISTANT_CONTRACTOR, DISTANT_VEHICLE, DISTANT_KM);
+        ZoneState initiatorState = ZoneStateFactory.create(tempDir.resolve("initiator.db"), INITIATOR_ZONE);
+        EmergencyDispatcher initiator = createInitiator(initiatorState, mutePort, contractor.port());
+        Emergency emergency = EmergencyFactory.createOpenEmergency(initiatorState, EMERGENCY_ID, Severity.HIGH, EMERGENCY_POSITION, 1);
+        long startedAt = System.currentTimeMillis();
+        Await.await(initiator.dispatch(emergency));
+        long elapsedMs = System.currentTimeMillis() - startedAt;
+        assertEquals(List.of(VehicleAssignment.of(contractor.zoneState().getVehicle(DISTANT_VEHICLE))), emergency.getAssignedVehicles());
+        assertTrue(elapsedMs >= NEIGHBOR_TIMEOUT_MS - TIMEOUT_TOLERANCE_MS, "The negotiation ended before the timeout: " + elapsedMs + " ms"); // ha atteso il vicino fino al timeout
     }
 }

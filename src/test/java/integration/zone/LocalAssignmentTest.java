@@ -1,10 +1,7 @@
 package integration.zone;
 
 import domain.common.Position;
-import domain.emergency.Emergency;
-import domain.emergency.EmergencyId;
-import domain.emergency.Severity;
-import domain.emergency.VehicleAssignment;
+import domain.emergency.*;
 import domain.vehicle.Vehicle;
 import domain.vehicle.VehicleCategory;
 import domain.vehicle.VehicleId;
@@ -18,7 +15,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static integration.testkit.Positions.kmNorthOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -52,9 +51,9 @@ public class LocalAssignmentTest {
         return EmergencyFactory.createOpenEmergency(zoneState, new EmergencyId(id), severity, position, 1);
     }
 
-    // crea un veicolo della polizia
-    private Vehicle createPoliceVehicle(String id, Position position) {
-        Vehicle vehicle = new Vehicle(new VehicleId(id), VehicleCategory.POLICE, position);
+    // crea un veicolo di una categoria qualsiasi
+    private Vehicle createVehicle(String id, VehicleCategory category, Position position) {
+        Vehicle vehicle = new Vehicle(new VehicleId(id), category, position);
         zoneState.addVehicle(vehicle);
         return vehicle;
     }
@@ -66,13 +65,34 @@ public class LocalAssignmentTest {
         emergency.addAssignedVehicle(VehicleAssignment.of(vehicle));
     }
 
+    // registra un'emergenza HIGH che richiede un veicolo della polizia e un'ambulanza
+    private Emergency createOpenEmergencyNeedingPoliceAndAmbulance() {
+        Emergency emergency = new Emergency(new EmergencyId("e-1"), EmergencyType.ASSAULT, EMERGENCY_POSITION, ZoneStateFactory.ZONE_ID);
+        emergency.setSeverity(Severity.HIGH);
+        emergency.setRequiredVehicles(List.of(new VehicleRequirement(VehicleCategory.POLICE, 1), new VehicleRequirement(VehicleCategory.AMBULANCE, 1)));
+        zoneState.addEmergency(emergency);
+        return emergency;
+    }
+
     // fase 1: assegnazione dei veicoli liberi
+
+    @Test
+    void emergencyNeedingTwoCategories_eachSlotIsCoveredByAVehicleOfThatCategory() {
+        Emergency emergency = createOpenEmergencyNeedingPoliceAndAmbulance();
+        Vehicle police = createVehicle("police", VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, FAR_KM));
+        Vehicle ambulance = createVehicle("ambulance", VehicleCategory.AMBULANCE, kmNorthOf(EMERGENCY_POSITION, NEAR_KM));
+        List<VehicleCategory> uncovered = localAssignment.handleEmergency(emergency);
+        assertEquals(VehicleStatus.EN_ROUTE, police.getStatus());
+        assertEquals(VehicleStatus.EN_ROUTE, ambulance.getStatus());
+        assertEquals(Set.of(VehicleAssignment.of(police), VehicleAssignment.of(ambulance)), new HashSet<>(emergency.getAssignedVehicles()));
+        assertTrue(uncovered.isEmpty());
+    }
 
     @Test
     void twoVehiclesOneSlot_closestIsAssigned_otherStaysAvailable() {
         Emergency emergency = createOpenEmergency("e-1", Severity.HIGH, EMERGENCY_POSITION);
-        Vehicle nearVehicle = createPoliceVehicle("near", kmNorthOf(EMERGENCY_POSITION, NEAR_KM));
-        Vehicle farVehicle = createPoliceVehicle("far", kmNorthOf(EMERGENCY_POSITION, FAR_KM));
+        Vehicle nearVehicle = createVehicle("near", VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, NEAR_KM));
+        Vehicle farVehicle = createVehicle("far", VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, FAR_KM));
         localAssignment.handleEmergency(emergency);
         assertEquals(VehicleStatus.EN_ROUTE, nearVehicle.getStatus());
         assertEquals(VehicleStatus.AVAILABLE, farVehicle.getStatus());
@@ -84,7 +104,7 @@ public class LocalAssignmentTest {
         Position vehiclePosition = EMERGENCY_POSITION;
         Emergency emergencyLow = createOpenEmergency("e-low", Severity.LOW, kmNorthOf(vehiclePosition, NEAR_KM));
         Emergency emergencyHigh = createOpenEmergency("e-high", Severity.HIGH, kmNorthOf(vehiclePosition, -MODERATE_KM));
-        Vehicle vehicle = createPoliceVehicle("v1", vehiclePosition);
+        Vehicle vehicle = createVehicle("v1", VehicleCategory.POLICE, vehiclePosition);
         localAssignment.handleEmergency(emergencyHigh);
         assertEquals(List.of(VehicleAssignment.of(vehicle)), emergencyHigh.getAssignedVehicles());
         assertTrue(emergencyLow.getAssignedVehicles().isEmpty());
@@ -94,7 +114,7 @@ public class LocalAssignmentTest {
     @Test
     void highEmergency_vehicleBeyondTenMinutes_isHeldAsBackup() {
         Emergency emergency = createOpenEmergency("e-1", Severity.HIGH, EMERGENCY_POSITION);
-        Vehicle vehicle = createPoliceVehicle("v1", kmNorthOf(EMERGENCY_POSITION, BEYOND_TOO_FAR_KM));
+        Vehicle vehicle = createVehicle("v1", VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, BEYOND_TOO_FAR_KM));
         List<VehicleCategory> uncovered = localAssignment.handleEmergency(emergency);
         assertEquals(VehicleStatus.RESERVED, vehicle.getStatus());
         assertTrue(emergency.getAssignedVehicles().isEmpty());
@@ -107,7 +127,7 @@ public class LocalAssignmentTest {
     @Test
     void enRouteVehicle_isDivertedToMoreSevereEmergency() {
         Emergency emergencyLow = createOpenEmergency("e-low", Severity.LOW, EMERGENCY_POSITION);
-        Vehicle vehicle = createPoliceVehicle("v1", kmNorthOf(EMERGENCY_POSITION, FAR_KM));
+        Vehicle vehicle = createVehicle("v1", VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, FAR_KM));
         sendEnRoute(vehicle, emergencyLow);
         Emergency emergencyHigh = createOpenEmergency("e-high", Severity.HIGH, kmNorthOf(vehicle.getPosition(), NEAR_KM));
         localAssignment.handleEmergency(emergencyHigh);
@@ -119,7 +139,7 @@ public class LocalAssignmentTest {
     @Test
     void enRouteVehicle_isNotDivertedToEqualSeverityEmergency() {
         Emergency firstEmergencyHigh = createOpenEmergency("e-firstHigh", Severity.HIGH, EMERGENCY_POSITION);
-        Vehicle vehicle = createPoliceVehicle("v1", kmNorthOf(EMERGENCY_POSITION, FAR_KM));
+        Vehicle vehicle = createVehicle("v1", VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, FAR_KM));
         sendEnRoute(vehicle, firstEmergencyHigh);
         Emergency secondEmergencyHigh = createOpenEmergency("e-secondHigh", Severity.HIGH, kmNorthOf(vehicle.getPosition(), NEAR_KM));
         List<VehicleCategory> uncovered = localAssignment.handleEmergency(secondEmergencyHigh);
@@ -132,7 +152,7 @@ public class LocalAssignmentTest {
     @Test
     void enRouteVehicleAboutToArrive_isNotDiverted() {
         Emergency emergencyLow = createOpenEmergency("e-low", Severity.LOW, EMERGENCY_POSITION);
-        Vehicle vehicle = createPoliceVehicle("v1", kmNorthOf(EMERGENCY_POSITION, ABOUT_TO_ARRIVE_KM));
+        Vehicle vehicle = createVehicle("v1", VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, ABOUT_TO_ARRIVE_KM));
         sendEnRoute(vehicle, emergencyLow);
         Emergency emergencyHigh = createOpenEmergency("e-high", Severity.HIGH, kmNorthOf(vehicle.getPosition(), NEAR_KM));
         localAssignment.handleEmergency(emergencyHigh);

@@ -79,22 +79,6 @@ public class Contractor {
         return ResolutionOutcome.EXPIRED;
     }
 
-    // sceglie i veicoli da offrire: tra quelli disponibili tiene solo i veicoli idonei, poi li ordina e prende il numero richiesto
-    private List<Vehicle> selectVehiclesToOffer(CallForProposal cfp, List<Vehicle> available) {
-        return available.stream()
-                .filter(vehicle -> isEligible(vehicle, cfp))
-                .sorted(Comparator.comparingDouble((Vehicle vehicle) -> GeoUtils.haversine(vehicle.getPosition(), cfp.emergencyPosition())) // ordina per distanza crescente (in km) dall'emergenza
-                        .thenComparingInt(vehicle -> vehicle.getId().value().hashCode())) // tie-breaker finale in caso di parità totale
-                .limit(cfp.requiredCount()) // prende i veicoli nel numero richiesto
-                .toList();
-    }
-
-    // verifica se un veicolo è idoneo a essere selezionato per l'emergenza: se richiesto (cfp.strictDistanceLimit()), la raggiunge entro la soglia di distanza
-    private boolean isEligible(Vehicle vehicle, CallForProposal cfp) {
-        double distance = GeoUtils.haversine(vehicle.getPosition(), cfp.emergencyPosition());
-        return !cfp.strictDistanceLimit() || GeoUtils.estimatedArrivalMinutes(distance, cfp.requiredVehicleCategory()) <= AssignmentCosts.TOO_FAR_THRESHOLD_MIN;
-    }
-
     // prenota i veicoli scelti (RESERVED), registra la prenotazione e la posizione dell'emergenza (utili per resolve) e avvia il timer di sicurezza; restituisce le offerte da inviare all'initiator
     private List<VehicleOffer> reserveVehicles(CallForProposal cfp, List<Vehicle> selected) {
         List<VehicleOffer> offers = new ArrayList<>();
@@ -125,6 +109,16 @@ public class Contractor {
         });
     }
 
+    // sceglie i veicoli da offrire: tra quelli disponibili tiene solo i veicoli idonei, poi li ordina e prende il numero richiesto
+    private List<Vehicle> selectVehiclesToOffer(CallForProposal cfp, List<Vehicle> available) {
+        return available.stream()
+                .filter(vehicle -> isEligible(vehicle, cfp))
+                .sorted(Comparator.comparingDouble((Vehicle vehicle) -> GeoUtils.haversine(vehicle.getPosition(), cfp.emergencyPosition())) // ordina per distanza crescente (in km) dall'emergenza
+                        .thenComparingInt(vehicle -> vehicle.getId().value().hashCode())) // tie-breaker finale in caso di parità totale
+                .limit(cfp.requiredCount()) // prende i veicoli nel numero richiesto
+                .toList();
+    }
+
     // attiva i veicoli confermati e rilascia gli altri veicoli riservati
     private void applyResolution(ContractResolution resolution, PendingReservation reservation) {
         for (VehicleId vehicleId : reservation.vehicleIds()) { // per ogni veicolo
@@ -148,5 +142,11 @@ public class Contractor {
     private boolean isAlreadyActivated(ContractResolution resolution) {
         // scorre la collezione degli id dei veicoli confermati, per ogni veicolo cerca il prestito attivo, se il prestito attivo è presente controlla se l'id dell'emergenza coincide con quello di resolution (emergenza per cui si è svolta la negoziazione). Se anche sola una di queste verifiche (un veicolo) dovesse restituire false, restituisce false
         return resolution.confirmedVehicleIds().stream().allMatch(vehicleId -> zoneState.getActiveLoan(vehicleId).map(loan -> loan.emergencyId().equals(resolution.emergencyId())).orElse(false));
+    }
+
+    // verifica se un veicolo è idoneo a essere selezionato per l'emergenza: se richiesto (cfp.strictDistanceLimit()), la raggiunge entro la soglia di distanza
+    private boolean isEligible(Vehicle vehicle, CallForProposal cfp) {
+        double distance = GeoUtils.haversine(vehicle.getPosition(), cfp.emergencyPosition());
+        return !cfp.strictDistanceLimit() || GeoUtils.estimatedArrivalMinutes(distance, cfp.requiredVehicleCategory()) <= AssignmentCosts.TOO_FAR_THRESHOLD_MIN;
     }
 }

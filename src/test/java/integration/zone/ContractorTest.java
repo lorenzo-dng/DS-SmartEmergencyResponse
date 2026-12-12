@@ -37,7 +37,9 @@ public class ContractorTest {
 
     private static final Position EMERGENCY_POSITION = new Position(44.5, 12.5);
     private static final EmergencyId EMERGENCY_ID = new EmergencyId("e-1");
-    private static final ZoneId REQUESTER_ZONE = ZoneGridFactory.zoneIdOf(0, 1);
+    private static final ZoneId FIRST_REQUESTER_ZONE = ZoneGridFactory.zoneIdOf(0, 1);
+    private static final ZoneId SECOND_REQUESTER_ZONE = ZoneGridFactory.zoneIdOf(1, 1);
+    private static final EmergencyId OTHER_EMERGENCY_ID = new EmergencyId("e-2");
     private static final double NEAR_KM = 2.0; // distanza vicina del veicolo dall'emergenza
     private static final double MODERATE_KM = 3.0; // distanza media del veicolo dall'emergenza
     private static final double FAR_KM = 5.0; // distanza lontana del veicolo dall'emergenza
@@ -78,21 +80,26 @@ public class ContractorTest {
 
     // richiesta di veicoli della polizia da parte di un initiator, senza limite di distanza
     private CallForProposal callForProposal(int requiredCount) {
-        return new CallForProposal(EMERGENCY_ID, REQUESTER_ZONE, EMERGENCY_POSITION, VehicleCategory.POLICE, requiredCount, false);
+        return new CallForProposal(EMERGENCY_ID, FIRST_REQUESTER_ZONE, EMERGENCY_POSITION, VehicleCategory.POLICE, requiredCount, false);
     }
 
     // richiesta per un'emergenza HIGH: i veicoli oltre la soglia di distanza non possono essere offerti
     private CallForProposal strictCallForProposal(int requiredCount) {
-        return new CallForProposal(EMERGENCY_ID, REQUESTER_ZONE, EMERGENCY_POSITION, VehicleCategory.POLICE, requiredCount, true);
+        return new CallForProposal(EMERGENCY_ID, FIRST_REQUESTER_ZONE, EMERGENCY_POSITION, VehicleCategory.POLICE, requiredCount, true);
     }
 
     // esito della negoziazione: conferma solo i veicoli indicati
     private ContractResolution resolution(VehicleId... confirmedVehicleIds) {
-        return new ContractResolution(EMERGENCY_ID, VehicleCategory.POLICE, REQUESTER_ZONE, List.of(confirmedVehicleIds));
+        return new ContractResolution(EMERGENCY_ID, VehicleCategory.POLICE, FIRST_REQUESTER_ZONE, List.of(confirmedVehicleIds));
     }
 
     private List<VehicleId> offeredVehicleIds(ProposalSubmission proposal) {
         return proposal.vehicleOffers().stream().map(VehicleOffer::vehicleId).toList();
+    }
+
+    // richiesta di un secondo initiator, per un'altra emergenza
+    private CallForProposal otherInitiatorCallForProposal(int requiredCount) {
+        return new CallForProposal(OTHER_EMERGENCY_ID, SECOND_REQUESTER_ZONE, EMERGENCY_POSITION, VehicleCategory.POLICE, requiredCount, false);
     }
 
     // proposta
@@ -151,5 +158,21 @@ public class ContractorTest {
         shortLivedReservations.propose(callForProposal(1));
         assertEquals(VehicleStatus.RESERVED, vehicle.getStatus());
         Await.until(() -> vehicle.getStatus() == VehicleStatus.AVAILABLE, EXPIRY_WAIT_MS, "Reservation expired and vehicle released");
+    }
+
+    @Test
+    void propose_doesNotOfferAVehicleAlreadyReservedForAnotherInitiator() {
+        createPoliceVehicle("only", NEAR_KM);
+        assertTrue(contractor.propose(callForProposal(1)).isPresent()); // il primo initiator ottiene il veicolo
+        assertTrue(contractor.propose(otherInitiatorCallForProposal(1)).isEmpty()); // il secondo non ottiene nulla (204)
+    }
+
+    @Test
+    void expiredReservation_vehicleCanBeOfferedAgainToAnotherInitiator() throws Exception {
+        Contractor shortLivedReservations = new Contractor(zoneState, vehicleRepository, vertx, SHORT_RESERVATION_TIMEOUT_MS);
+        Vehicle vehicle = createPoliceVehicle("v1", NEAR_KM);
+        shortLivedReservations.propose(callForProposal(1)); // il primo initiator non conferma mai
+        Await.until(() -> vehicle.getStatus() == VehicleStatus.AVAILABLE, EXPIRY_WAIT_MS, "Reservation expired and vehicle released");
+        assertTrue(shortLivedReservations.propose(otherInitiatorCallForProposal(1)).isPresent());
     }
 }

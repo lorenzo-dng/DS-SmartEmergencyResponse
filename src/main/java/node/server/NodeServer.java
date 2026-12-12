@@ -22,7 +22,10 @@ import node.contractor.Contractor;
 import node.contractor.ResolutionOutcome;
 import node.vehicle.VehicleLifecycleManager;
 import node.vehicle.VehicleRecovery;
-import node.zone.*;
+import node.zone.ArrivalOutcome;
+import node.zone.EmergencyDispatcher;
+import node.zone.LocalAssignment;
+import node.zone.ZoneState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -75,12 +78,12 @@ public class NodeServer extends VerticleBase {
         // rotte
         router.get(Routes.HEALTH).handler(ctx -> ctx.response().putHeader("content-type", "text/plain").end("OK"));
         router.get(Routes.SNAPSHOT).handler(this::handleSnapshot);
+        router.post(Routes.EMERGENCIES).handler(this::handleNewEmergency);
         router.post(Routes.CALL_FOR_PROPOSAL).handler(this::handleCallForProposal);
         router.post(Routes.RESOLUTION).handler(this::handleContractResolution);
         router.post(Routes.ARRIVED_ON_SCENE).handler(this::handleArrivedOnScene);
         router.post(Routes.ON_SCENE_DEADLINE).handler(this::handleOnSceneDeadline);
         router.post(Routes.INTERVENTION_COMPLETED).handler(this::handleInterventionCompleted);
-        router.post(Routes.EMERGENCIES).handler(this::handleNewEmergency);
 
         // crea e avvia il server http vertx in ascolto sulla porta indicata
         return vertx.createHttpServer().requestHandler(router).listen(port);
@@ -89,6 +92,50 @@ public class NodeServer extends VerticleBase {
     // restituisce lo stato corrente della zona (per la gui)
     private void handleSnapshot(RoutingContext ctx) {
         ctx.response().putHeader("content-type", "application/json").end(ZoneSnapshotFactory.create(zoneState).encode());
+    }
+
+    // initiator
+
+    // gestisce la segnalazione di una nuova emergenza: legge e valida la richiesta (con il triage); se esiste già un'emergenza aperta della stessa categoria nelle vicinanze la segnalazione è una seconda osservazione di quella emergenza, altrimenti registra una nuova emergenza
+    private void handleNewEmergency(RoutingContext ctx) {
+        EmergencyRequest request;
+        try {
+            request = EmergencyRequest.fromJson(ctx.body().asJsonObject());
+        } catch (IllegalArgumentException | DecodeException e) { // se la richiesta non è valida (campo mancante, valore non valido, json malformato)
+            ctx.response().setStatusCode(HttpStatus.BAD_REQUEST).putHeader("content-type", "text/plain").end("Invalid request: " + e.getMessage());
+            return;
+        }
+        Optional<Emergency> existing = zoneState.findOpenEmergencyNear(request.type(), request.position()); // cerca un'emergenza già aperta della stessa categoria nelle vicinanze
+        if (existing.isPresent()) { // se esiste
+            registerRequest(existing.get(), request);
+            respondWithEmergencyId(ctx, HttpStatus.OK, existing.get()); // risponde con l'id dell'emergenza già esistente
+        } else { // altrimenti è una nuova emergenza
+            respondWithEmergencyId(ctx, HttpStatus.CREATED, createEmergency(request)); // risponde con l'id della nuova emergenza
+        }
+    }
+
+    // registra la segnalazione come seconda osservazione di un'emergenza già aperta: aggiorna gravità (media) e veicoli richiesti, e tenta di assegnare gli eventuali veicoli aggiuntivi (fasi 1 e 2)
+    private void registerRequest(Emergency emergency, EmergencyRequest request) {
+        emergency.updateRequest(request.triage().severity(), request.triage().vehiclesNeeded(), zoneState.categoriesOnScene(emergency));
+        log.info("Report merged into emergency {}: severity now {}, requires {}", emergency.getId().value(), emergency.getSeverity(), emergency.getRequiredVehicles());
+        zoneState.saveEmergency(emergency); // salva l'emergenza aggiornata nel db
+        localAssignment.handleUpdatedEmergency(emergency); // aggiorna l'emergenza
+    }
+
+    // crea la nuova emergenza e avvia le fasi 1, 2, 3
+    private Emergency createEmergency(EmergencyRequest request) {
+        Emergency emergency = new Emergency(new EmergencyId(UUID.randomUUID().toString()), request.type(), request.position(), zoneState.getZoneId());
+        emergency.setSeverity(request.triage().severity()); // gravità determinata dal triage
+        emergency.setRequiredVehicles(request.triage().vehiclesNeeded()); // veicoli richiesti determinati dal triage
+        zoneState.addEmergency(emergency); // registra l'emergenza e la salva nel db
+        log.info("New emergency {} ({}, {}) at {}: requires {}", emergency.getId().value(), emergency.getType(), emergency.getSeverity(), emergency.getPosition(), emergency.getRequiredVehicles());
+        emergencyDispatcher.dispatch(emergency).onFailure(err -> log.error("Dispatch failed for emergency {}", emergency.getId().value(), err)); // avvia le fasi 1, 2, 3
+        return emergency;
+    }
+
+    // risponde con l'id dell'emergenza
+    private void respondWithEmergencyId(RoutingContext ctx, int statusCode, Emergency emergency) {
+        ctx.response().setStatusCode(statusCode).putHeader("content-type", "application/json").end(new JsonObject().put("emergencyId", emergency.getId().value()).encode());
     }
 
     // contractor
@@ -167,47 +214,5 @@ public class NodeServer extends VerticleBase {
             zoneState.saveEmergency(emergency.get()); // salva lo stato aggiornato dell'emergenza nel db
         }
         ctx.response().setStatusCode(HttpStatus.NO_CONTENT).end(); // invia una risposta positiva (ack)
-    }
-
-    // gestisce la segnalazione di una nuova emergenza: legge e valida la richiesta (con il triage); se esiste già un'emergenza aperta della stessa categoria nelle vicinanze la segnalazione è una seconda osservazione di quella emergenza, altrimenti registra una nuova emergenza
-    private void handleNewEmergency(RoutingContext ctx) {
-        EmergencyRequest request;
-        try {
-            request = EmergencyRequest.fromJson(ctx.body().asJsonObject());
-        } catch (IllegalArgumentException | DecodeException e) { // se la richiesta non è valida (campo mancante, valore non valido, json malformato)
-            ctx.response().setStatusCode(HttpStatus.BAD_REQUEST).putHeader("content-type", "text/plain").end("Invalid request: " + e.getMessage());
-            return;
-        }
-        Optional<Emergency> existing = zoneState.findOpenEmergencyNear(request.type(), request.position()); // cerca un'emergenza già aperta della stessa categoria nelle vicinanze
-        if (existing.isPresent()) { // se esiste
-            registerRequest(existing.get(), request);
-            respondWithEmergencyId(ctx, HttpStatus.OK, existing.get()); // risponde con l'id dell'emergenza già esistente
-        } else { // altrimenti è una nuova emergenza
-            respondWithEmergencyId(ctx, HttpStatus.CREATED, createEmergency(request)); // risponde con l'id della nuova emergenza
-        }
-    }
-
-    // registra la segnalazione come seconda osservazione di un'emergenza già aperta: aggiorna gravità (media) e veicoli richiesti, e tenta di assegnare gli eventuali veicoli aggiuntivi (fasi 1 e 2)
-    private void registerRequest(Emergency emergency, EmergencyRequest request) {
-        emergency.updateRequest(request.triage().severity(), request.triage().vehiclesNeeded(), zoneState.categoriesOnScene(emergency));
-        log.info("Report merged into emergency {}: severity now {}, requires {}", emergency.getId().value(), emergency.getSeverity(), emergency.getRequiredVehicles());
-        zoneState.saveEmergency(emergency); // salva l'emergenza aggiornata nel db
-        localAssignment.handleUpdatedEmergency(emergency); // aggiorna l'emergenza
-    }
-
-    // crea la nuova emergenza e avvia le fasi 1, 2, 3
-    private Emergency createEmergency(EmergencyRequest request) {
-        Emergency emergency = new Emergency(new EmergencyId(UUID.randomUUID().toString()), request.type(), request.position(), zoneState.getZoneId());
-        emergency.setSeverity(request.triage().severity()); // gravità determinata dal triage
-        emergency.setRequiredVehicles(request.triage().vehiclesNeeded()); // veicoli richiesti determinati dal triage
-        zoneState.addEmergency(emergency); // registra l'emergenza e la salva nel db
-        log.info("New emergency {} ({}, {}) at {}: requires {}", emergency.getId().value(), emergency.getType(), emergency.getSeverity(), emergency.getPosition(), emergency.getRequiredVehicles());
-        emergencyDispatcher.dispatch(emergency).onFailure(err -> log.error("Dispatch failed for emergency {}", emergency.getId().value(), err)); // avvia le fasi 1, 2, 3
-        return emergency;
-    }
-
-    // risponde con l'id dell'emergenza
-    private void respondWithEmergencyId(RoutingContext ctx, int statusCode, Emergency emergency) {
-        ctx.response().setStatusCode(statusCode).putHeader("content-type", "application/json").end(new JsonObject().put("emergencyId", emergency.getId().value()).encode());
     }
 }
