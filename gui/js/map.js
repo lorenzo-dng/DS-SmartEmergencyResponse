@@ -19,6 +19,7 @@ const VEHICLE_ICON_SIZE = 40;
 const VEHICLE_ICON_ANCHOR = VEHICLE_ICON_SIZE / 2;
 const EMERGENCY_ICON_SIZE = 34;
 const STATUS_AVAILABLE = 'AVAILABLE';
+const STATUS_RESERVED = 'RESERVED';
 const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const OSM_ATTRIBUTION = '&copy; OpenStreetMap contributors';
 const CATEGORY_ICONS = {
@@ -228,11 +229,11 @@ function renderEmergencies(emergencies) {
         emergencyMarkers,
         emergencies,
         (e) => L.marker([e.lat, e.lon], {icon: emergencyIcon(e), zIndexOffset: 500})
-            .bindTooltip(`${e.type} (${e.severity}, ${e.status})`)
+            .bindTooltip(emergencyTooltip(e))
             .addTo(map),
         (marker, e) => {
             marker.setIcon(emergencyIcon(e));
-            marker.setTooltipContent(`${e.type} (${e.severity}, ${e.status})`);
+            marker.setTooltipContent(emergencyTooltip(e));
         },
     );
 }
@@ -261,8 +262,13 @@ function emergencyIcon(emergency) {
     return L.divIcon({
         className: '',
         iconSize: [EMERGENCY_ICON_SIZE, EMERGENCY_ICON_SIZE],
-        html: `<div class="emergency-icon severity-${emergency.severity.toLowerCase()}">${EMERGENCY_ICONS[emergency.type]}</div>`,
+        html: `<div class="emergency-icon">${EMERGENCY_ICONS[emergency.type]}</div>`,
     });
+}
+
+// testo mostrato passando il cursore sull'emergenza
+function emergencyTooltip(emergency) {
+    return emergency.severity;
 }
 
 // mostra i veicoli sulla mappa
@@ -274,10 +280,10 @@ function renderVehicles(vehicles, reachableZones) {
 
 // divide i veicoli tra quelli alla base e quelli fuori base
 function splitByBase(vehicles) {
-    const availableAtBase = new Map(); // chiave della base -> numero di veicoli liberi
+    const availableAtBase = new Map(); // chiave della base -> numero di veicoli fermi alla base
     const awayFromBase = [];
     for (const vehicle of vehicles) {
-        if (isAtBase(vehicle)) {
+        if (isAtBase(vehicle) || isReservedAtBase(vehicle)) {
             const key = baseKey(vehicle.zoneId, vehicle.category);
             availableAtBase.set(key, (availableAtBase.get(key) ?? 0) + 1);
         } else {
@@ -295,6 +301,11 @@ function isAtBase(vehicle) {
 // chiave di una base dei veicoli
 function baseKey(zoneId, category) {
     return `${zoneId}|${category}`;
+}
+
+// un veicolo prenotato resta fermo alla base finché la conferma non arriva
+function isReservedAtBase(vehicle) {
+    return vehicle.status === STATUS_RESERVED && vehicle.destination === null;
 }
 
 // aggiorna l'etichetta numerica dei veicoli alla base

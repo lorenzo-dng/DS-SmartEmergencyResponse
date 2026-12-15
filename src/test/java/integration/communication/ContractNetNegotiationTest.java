@@ -49,6 +49,7 @@ public class ContractNetNegotiationTest {
     private static final double BEYOND_TOO_FAR_KM = 12.0; // oltre la soglia dei 10 minuti per le HIGH (a 50 km/h)
     private static final int NEIGHBOR_TIMEOUT_MS = 2_000; // anche il vicino irraggiungibile non può bloccare la negoziazione oltre questo tempo
     private static final long TIMEOUT_TOLERANCE_MS = 300; // margine di misura sul tempo trascorso
+
     @TempDir
     Path tempDir;
     private Vertx vertx;

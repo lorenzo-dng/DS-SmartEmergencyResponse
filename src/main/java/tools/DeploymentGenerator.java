@@ -41,9 +41,9 @@ public class DeploymentGenerator {
         String cityName = args.length >= 1 ? args[0] : DEFAULT_CITY;
         double timeScale = args.length == 2 ? parseTimeScale(args[1]) : DEFAULT_TIME_SCALE;
         City city = readCity(cityName);
-        Files.writeString(Path.of("vehicles.json"), vehiclesJson(city)); // genera le configurazioni dei veicoli
-        Files.writeString(Path.of("docker-compose.yml"), composeYaml(city, timeScale)); // genera il file docker-compose
-        Files.writeString(Path.of("grid.json"), gridJson(city)); // genera i parametri della griglia
+        Files.writeString(Path.of("vehicles.json"), vehiclesJson(city)); // genera vehicles.json
+        Files.writeString(Path.of("docker-compose.yml"), composeYaml(city, timeScale)); // genera docker-compose.yml
+        Files.writeString(Path.of("grid.json"), gridJson(city)); // genera grid.json
         System.out.println("Generated docker-compose.yml, vehicles.json and grid.json for " + cityName + ": " + city.rows + " rows x " + city.cols + " columns");
     }
 

@@ -75,8 +75,8 @@ main {
 }
 
 #panel {
-    width: 27rem;
-    max-width: 40%;
+    width: 26rem;
+    max-width: 30%;
     padding: 1rem;
     overflow-y: auto;
     background: #f6f8fa;

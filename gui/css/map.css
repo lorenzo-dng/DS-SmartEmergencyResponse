@@ -1,14 +1,3 @@
-:root {
-    --state-available: #2e9e5b;
-    --state-en-route: #2a6fdb;
-    --state-on-scene: #e08a00;
-    --state-reserved: #8a4fd6;
-    --state-other: #6b7683;
-
-    --severity-medium: #f08a24;
-    --severity-high: #e5484d;
-}
-
 #map {
     flex: 1;
 }
@@ -62,14 +51,11 @@
             drop-shadow(0 -2px 0 var(--zone-color));
 }
 
-/* Emergenze: quadrato arrotondato con bordo colorato in base alla gravità effettiva */
 .emergency-icon {
     display: grid;
     place-items: center;
     width: 35px;
     height: 35px;
-    background: transparent;
-    border-radius: 8px;
     font-size: 28px;
     line-height: 1;
     filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.45));

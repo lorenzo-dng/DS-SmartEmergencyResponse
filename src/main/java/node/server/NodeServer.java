@@ -76,7 +76,7 @@ public class NodeServer extends VerticleBase {
         router.route().handler(BodyHandler.create()); // necessario per poter leggere il body delle richieste POST
 
         // rotte
-        router.get(Routes.HEALTH).handler(ctx -> ctx.response().putHeader("content-type", "text/plain").end("OK"));
+        router.get(Routes.HEALTH).handler(this::handleHealth);
         router.get(Routes.SNAPSHOT).handler(this::handleSnapshot);
         router.post(Routes.EMERGENCIES).handler(this::handleNewEmergency);
         router.post(Routes.CALL_FOR_PROPOSAL).handler(this::handleCallForProposal);
@@ -87,6 +87,11 @@ public class NodeServer extends VerticleBase {
 
         // crea e avvia il server http vertx in ascolto sulla porta indicata
         return vertx.createHttpServer().requestHandler(router).listen(port);
+    }
+
+    // risponde OK se il nodo è in esecuzione
+    private void handleHealth(RoutingContext ctx) {
+        ctx.response().putHeader("content-type", "text/plain").end("OK");
     }
 
     // restituisce lo stato corrente della zona (per la gui)
