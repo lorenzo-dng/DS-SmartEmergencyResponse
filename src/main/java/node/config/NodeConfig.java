@@ -6,11 +6,11 @@ import domain.zone.ZoneId;
 public record NodeConfig(int zoneRow, int zoneCol, int gridRows, int gridCols, double mapLatMin, double mapLatMax,
                          double mapLonMin, double mapLonMax, int httpPort, double timeScale, String vehiclesConfigPath,
                          String dbPath, int neighborTimeoutMs, int reservationTimeoutMs,
-                         int handoffRetryIntervalMs) {
+                         int loanRetryIntervalMs) {
 
     private static final int DEFAULT_NEIGHBOR_TIMEOUT_MS = 2000;
     private static final int DEFAULT_RESERVATION_TIMEOUT_MS = 5000;
-    private static final int DEFAULT_HANDOFF_RETRY_INTERVAL_MS = 2000;
+    private static final int DEFAULT_LOAN_RETRY_INTERVAL_MS = 2000;
     private static final double DEFAULT_TIME_SCALE = 1.0;
 
     public static NodeConfig fromEnvironment() {
@@ -29,7 +29,7 @@ public record NodeConfig(int zoneRow, int zoneCol, int gridRows, int gridCols, d
                 parseStringEnv("DB_PATH"), // percorso del db del nodo (prestiti, veicoli, emergenze)
                 parseIntEnvOrDefault("NEIGHBOR_TIMEOUT_MS", DEFAULT_NEIGHBOR_TIMEOUT_MS), // timeout (ms) per le richieste HTTP verso i nodi vicini
                 parseIntEnvOrDefault("RESERVATION_TIMEOUT_MS", DEFAULT_RESERVATION_TIMEOUT_MS), // timeout (ms) per l'attesa della prenotazione del veicolo, dopo il quale il veicolo torna libero
-                parseIntEnvOrDefault("HANDOFF_RETRY_INTERVAL_MS", DEFAULT_HANDOFF_RETRY_INTERVAL_MS) // timeout (ms) per la comunicazione del completamento dell'intervento del veicolo sull'emergenza
+                parseIntEnvOrDefault("LOAN_RETRY_INTERVAL_MS", DEFAULT_LOAN_RETRY_INTERVAL_MS) // intervallo tra i tentativi di invio delle notifiche di arrivo, scadenza e completamento dei prestiti
         );
     }
 

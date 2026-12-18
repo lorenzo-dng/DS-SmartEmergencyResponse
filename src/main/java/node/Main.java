@@ -52,7 +52,7 @@ public class Main {
         // 4) Runtime Vert.x e client
         Vertx vertx = Vertx.vertx();
         ContractNetNodeClient contractNetClient = new ContractNetNodeClient(vertx, config::addressFor, config.neighborTimeoutMs());
-        LoanNodeClient client = new LoanNodeClient(vertx, config::addressFor, config.neighborTimeoutMs(), config.handoffRetryIntervalMs());
+        LoanNodeClient client = new LoanNodeClient(vertx, config::addressFor, config.neighborTimeoutMs(), config.loanRetryIntervalMs());
 
         // 5) Componenti di dominio e coordinamento
         LocalAssignment localAssignment = new LocalAssignment(zoneState);
