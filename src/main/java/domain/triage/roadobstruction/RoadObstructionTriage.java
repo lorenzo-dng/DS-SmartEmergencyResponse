@@ -8,7 +8,6 @@ import domain.vehicle.VehicleCategory;
 
 import java.util.List;
 
-// classe di valutazione (gravita + veicoli) dell'emergenza
 public class RoadObstructionTriage {
 
     public static TriageResult evaluate(ObstacleType obstacleType, Answer roadBlocked, Answer injuries) {
@@ -16,7 +15,6 @@ public class RoadObstructionTriage {
                 ? VehicleCategory.FIRE_SERVICE
                 : VehicleCategory.TECHNICAL_RESCUE;
 
-        // 1) alta
         if (injuries == Answer.YES) {
             return new TriageResult(Severity.HIGH, List.of(
                     new VehicleRequirement(rescueCategory, 1),
@@ -25,7 +23,6 @@ public class RoadObstructionTriage {
             ));
         }
 
-        // 2) media
         if (injuries == Answer.DONT_KNOW || roadBlocked == Answer.YES || roadBlocked == Answer.DONT_KNOW) {
             return new TriageResult(Severity.MEDIUM, List.of(
                     new VehicleRequirement(rescueCategory, 1),
@@ -33,12 +30,10 @@ public class RoadObstructionTriage {
             ));
         }
 
-        // 3) bassa
         if (roadBlocked == Answer.NO) {
             return new TriageResult(Severity.LOW, List.of(new VehicleRequirement(rescueCategory, 1)));
         }
 
-        // 4) non classificabile
         throw new IllegalStateException("Unreachable: road obstruction classification incomplete");
     }
 }

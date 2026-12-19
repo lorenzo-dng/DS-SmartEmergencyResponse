@@ -28,7 +28,7 @@ import java.nio.file.Path;
 import static integration.testkit.Positions.kmNorthOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// integration tests
+// Integration tests
 public class VehicleLifecycleManagerTest {
 
     private static final Position EMERGENCY_POSITION = new Position(44.5, 12.5);
@@ -52,7 +52,7 @@ public class VehicleLifecycleManagerTest {
         zoneState = ZoneStateFactory.createZone(dbFile);
         localAssignment = new LocalAssignment(zoneState);
         VehicleRepository vehicleRepository = new VehicleRepository(new SqliteDatabase(dbFile.toString()));
-        LoanNodeClient loanNodeClient = new LoanNodeClient(vertx, zoneId -> "unused", UNUSED_TIMEOUT_MS, UNUSED_RETRY_MS); // non viene usato, serve solo per il costruttore successivo
+        LoanNodeClient loanNodeClient = new LoanNodeClient(vertx, zoneId -> "unused", UNUSED_TIMEOUT_MS, UNUSED_RETRY_MS);
         lifecycleManager = new VehicleLifecycleManager(zoneState, localAssignment, vertx, vehicleRepository, loanNodeClient, REAL_TIME_SCALE);
     }
 
@@ -61,14 +61,12 @@ public class VehicleLifecycleManagerTest {
         Await.await(vertx.close());
     }
 
-    // helper methods
+    // Helper methods
 
-    // registra in una zona un'emergenza HIGH che richiede un veicolo della polizia
     private Emergency createOpenEmergency() {
         return EmergencyFactory.createOpenEmergency(zoneState, new EmergencyId("e-1"), Severity.HIGH, EMERGENCY_POSITION, 1);
     }
 
-    // crea un veicolo della polizia
     private Vehicle createPoliceVehicle(Position basePosition) {
         Vehicle vehicle = new Vehicle(new VehicleId("v1"), VehicleCategory.POLICE, basePosition);
         zoneState.addVehicle(vehicle);
@@ -80,9 +78,9 @@ public class VehicleLifecycleManagerTest {
         Position base = kmNorthOf(EMERGENCY_POSITION, ADJACENT_KM);
         Emergency emergency = createOpenEmergency();
         Vehicle vehicle = createPoliceVehicle(base);
-        localAssignment.handleEmergency(emergency); // fase 1: il veicolo parte verso l'emergenza
-        lifecycleManager.start(); // avanza la posizione del veicolo
-        Await.until(() -> emergency.getStatus() == EmergencyStatus.CLOSED && vehicle.isAtBase(), CYCLE_TIMEOUT_MS, "Intervention completed and vehicle back at base"); // legge lo stato a intervalli regolari
+        localAssignment.handleEmergency(emergency);
+        lifecycleManager.start();
+        Await.until(() -> emergency.getStatus() == EmergencyStatus.CLOSED && vehicle.isAtBase(), CYCLE_TIMEOUT_MS, "Intervention completed and vehicle back at base");
         assertEquals(base, vehicle.getPosition());
     }
 }

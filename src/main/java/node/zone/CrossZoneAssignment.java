@@ -21,11 +21,10 @@ public class CrossZoneAssignment {
     private final LocalAssignment localAssignment;
     private final ContractNetNodeClient contractNetClient;
     private final Set<ZoneId> neighbors;
+    private static final Logger log = LoggerFactory.getLogger(CrossZoneAssignment.class);
 
     private record FlatOffer(ZoneId contractorZoneId, VehicleId vehicleId, double distanceKm, int availableFleetCount) {
-    } // utilizzato dall'initiator: rappresenta una singola offerta di veicolo proposta dal contractor
-
-    private static final Logger log = LoggerFactory.getLogger(CrossZoneAssignment.class);
+    }
 
     public CrossZoneAssignment(ZoneState zoneState, LocalAssignment localAssignment, ContractNetNodeClient contractNetClient, Set<ZoneId> neighbors) {
         this.zoneState = zoneState;
@@ -34,89 +33,82 @@ public class CrossZoneAssignment {
         this.neighbors = neighbors;
     }
 
-    // fase 3
+    // Phase 3
 
     public Future<Void> requestProposalsForCategory(Emergency emergency, VehicleCategory category) {
-        int missing = zoneState.missingCount(emergency, category); // recupera il numero di veicoli di una categoria ancora da assegnare
-        if (missing == 0) { // se non ce ne sono, allora termina
+        int missing = zoneState.missingCount(emergency, category);
+        if (missing == 0) {
             return Future.succeededFuture();
         }
-        // altrimenti, esegue una richiesta cross-zona ai vicini
-        boolean strictDistanceLimit = emergency.getEffectiveSeverity() == Severity.HIGH && localAssignment.backupCount(emergency.getId(), category) >= missing; // il limite dei 10 minuti vale solo se i veicoli di backup coprono tutti gli slot mancanti
+        boolean strictDistanceLimit = emergency.getEffectiveSeverity() == Severity.HIGH && localAssignment.backupCount(emergency.getId(), category) >= missing;
         CallForProposal cfp = new CallForProposal(emergency.getId(), zoneState.getZoneId(), emergency.getPosition(), category, missing, strictDistanceLimit);
         log.info("Phase 3 for emergency {}: {} x {} still uncovered, asking neighbors", emergency.getId().value(), missing, category);
-        return contractNetClient.callForProposals(cfp, neighbors).compose(submissions -> resolveAndConfirm(emergency, category, submissions)); // recupera tutte le risposte e le risolve
+        return contractNetClient.callForProposals(cfp, neighbors).compose(submissions -> resolveAndConfirm(emergency, category, submissions));
     }
 
-    // fonde tutte le offerte ricevute dai contractor, sceglie i più vicini rispetto all'emergenza, e notifica l'esito a ogni contractor
     private Future<Void> resolveAndConfirm(Emergency emergency, VehicleCategory category, List<ProposalSubmission> submissions) {
         Set<VehicleId> selectedIds = borrowClosestVehicles(emergency, category, submissions);
-        localAssignment.resolveVehicleBackup(emergency.getId(), category); // attiva o rilascia gli eventuali veicoli di backup
+        localAssignment.resolveVehicleBackup(emergency.getId(), category);
         return deliverResolutionToAll(emergency, category, submissions, selectedIds);
     }
 
-    // prende in prestito i veicoli più vicini tra quelli offerti, nel numero ancora mancante
     private Set<VehicleId> borrowClosestVehicles(Emergency emergency, VehicleCategory category, List<ProposalSubmission> submissions) {
-        int stillMissing = zoneState.missingCount(emergency, category); // ricontrolla il numero di veicoli di una categoria ancora da assegnare (potrebbe essere cambiato nel frattempo)
+        int stillMissing = zoneState.missingCount(emergency, category);
         if (stillMissing > 0 && !submissions.isEmpty()) {
             Set<VehicleId> selectedIds = new HashSet<>();
-            for (FlatOffer offer : selectClosestOffers(submissions, stillMissing)) { // per ogni offerta di veicolo
+            for (FlatOffer offer : selectClosestOffers(submissions, stillMissing)) {
                 zoneState.addBorrowedVehicle(offer.vehicleId(), emergency.getId(), category, offer.contractorZoneId());
                 log.info("Vehicle {} borrowed from zone {} for emergency {} ({} km from the emergency)", offer.vehicleId().value(), offer.contractorZoneId().value(), emergency.getId().value(), String.format(Locale.ROOT, "%.1f", offer.distanceKm()));
-                emergency.addAssignedVehicle(new VehicleAssignment(offer.vehicleId(), category)); // aggiunge il veicolo tra quelli assegnati all'emergenza
-                selectedIds.add(offer.vehicleId()); // aggiunge l'id del veicolo nella lista dedicata
+                emergency.addAssignedVehicle(new VehicleAssignment(offer.vehicleId(), category));
+                selectedIds.add(offer.vehicleId());
             }
-            zoneState.saveEmergency(emergency); // salva prima di inviare la conferma ai contractor, così nulla va perso in caso di crash
+            zoneState.saveEmergency(emergency);
             return selectedIds;
         }
         return Set.of();
     }
 
-    // ordina le offerte in base ai criteri
     private static List<FlatOffer> selectClosestOffers(List<ProposalSubmission> submissions, int count) {
-        return getFlatOffers(submissions).stream() // recupera le proposte di veicoli ricevute dai vicini
-                .sorted(Comparator.comparingDouble(FlatOffer::distanceKm) // criterio primario: ordina i veicoli in base alla distanza dall'emergenza
-                        .thenComparing(Comparator.comparingInt(FlatOffer::availableFleetCount).reversed()) // a parità: ordina i veicoli in base alla maggiore disponibilita di flotta del contractor per quella categoria
-                        .thenComparingInt(offer -> offer.vehicleId().value().hashCode())) // tie-breaker finale
-                .limit(count) // prende solo i primi veicoli nel numero mancante
+        return getFlatOffers(submissions).stream()
+                .sorted(Comparator.comparingDouble(FlatOffer::distanceKm)
+                        .thenComparing(Comparator.comparingInt(FlatOffer::availableFleetCount).reversed())
+                        .thenComparingInt(offer -> offer.vehicleId().value().hashCode()))
+                .limit(count)
                 .toList();
     }
 
-    // recupera le proposte di veicoli dalle risposte inviate dalle zone vicine
     private static List<FlatOffer> getFlatOffers(List<ProposalSubmission> submissions) {
         List<FlatOffer> flatOffers = new ArrayList<>();
-        for (ProposalSubmission submission : submissions) { // per ogni risposta
-            for (VehicleOffer offer : submission.vehicleOffers()) { // per ogni veicolo indicato nella risposta
-                flatOffers.add(new FlatOffer(submission.contractorZoneId(), offer.vehicleId(), offer.distanceKm(), submission.availableFleetCount())); // aggiunge il veicolo richiesto salvando le info: contractor, id veicolo, distanza dall'emergenza, flotta disponibile del contractor
+        for (ProposalSubmission submission : submissions) {
+            for (VehicleOffer offer : submission.vehicleOffers()) {
+                flatOffers.add(new FlatOffer(submission.contractorZoneId(), offer.vehicleId(), offer.distanceKm(), submission.availableFleetCount()));
             }
         }
         return flatOffers;
     }
 
-    // gestisce l'invio dell'esito conclusivo della negoziazione
     private Future<Void> deliverResolutionToAll(Emergency emergency, VehicleCategory category, List<ProposalSubmission> submissions, Set<VehicleId> selectedIds) {
         List<Future<Void>> sendFutures = new ArrayList<>();
-        for (ProposalSubmission submission : submissions) { // per ogni risposta ricevuta dai contractor
-            List<VehicleId> confirmed = submission.vehicleOffers().stream()// accede alla lista dei veicoli offerti
-                    .map(VehicleOffer::vehicleId) // estrae solo l'id del veicolo
-                    .filter(selectedIds::contains) // filtra la lista di id mantenendo solo quelli presenti nella lista
-                    .collect(Collectors.toList()); // mette tutto in una nuova lista
-            sendFutures.add(deliverResolution(emergency.getId(), category, submission.contractorZoneId(), confirmed)); // invia l'esito conclusivo ai contractor
+        for (ProposalSubmission submission : submissions) {
+            List<VehicleId> confirmed = submission.vehicleOffers().stream()
+                    .map(VehicleOffer::vehicleId)
+                    .filter(selectedIds::contains)
+                    .collect(Collectors.toList());
+            sendFutures.add(deliverResolution(emergency.getId(), category, submission.contractorZoneId(), confirmed));
         }
-        return Future.join(sendFutures).mapEmpty(); // attende che tutte le risoluzioni siano state inviate, per poi restituire il risultato
+        return Future.join(sendFutures).mapEmpty();
     }
 
-    // invia a un contractor l'esito conclusivo della negoziazione: se il contractor lo conferma salva l'ack nel db, altrimenti l'initiator ritira i veicoli di quel contractor
     public Future<Void> deliverResolution(EmergencyId emergencyId, VehicleCategory category, ZoneId contractorZoneId, List<VehicleId> confirmed) {
         ContractResolution resolution = new ContractResolution(emergencyId, category, zoneState.getZoneId(), confirmed);
         return contractNetClient.sendResolution(resolution, contractorZoneId)
-                .onSuccess(v -> zoneState.markConfirmationAcked(emergencyId, confirmed)) // il contractor ha attivato i veicoli: salva l'ack nel db
-                .onFailure(err -> { // il contractor non ha confermato (irraggiungibile, timeout o prenotazione non più valida): l'initiator ritira i veicoli di quel contractor
+                .onSuccess(v -> zoneState.markConfirmationAcked(emergencyId, confirmed))
+                .onFailure(err -> {
                     int withdrawn = zoneState.withdrawUnconfirmedVehicles(emergencyId, contractorZoneId, category);
-                    if (withdrawn > 0) { // se ci sono veicoli ritirati
+                    if (withdrawn > 0) {
                         log.warn("Resolution not confirmed by zone {} for emergency {} ({}): withdrawn {} vehicle(s)", contractorZoneId.value(), emergencyId.value(), category, withdrawn);
                     }
                 })
-                .recover(err -> Future.succeededFuture()); // trasforma una future fallita (caso .onFailure) in una riuscita, cosi che Future.join possa essere eseguito con successo
+                .recover(err -> Future.succeededFuture());
     }
 }

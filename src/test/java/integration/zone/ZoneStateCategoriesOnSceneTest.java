@@ -21,7 +21,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// integration tests
+// Integration tests
 public class ZoneStateCategoriesOnSceneTest {
 
     private static final EmergencyId EMERGENCY_ID = new EmergencyId("e-1");
@@ -29,8 +29,8 @@ public class ZoneStateCategoriesOnSceneTest {
     private static final ZoneId CONTRACTOR = ZoneGridFactory.zoneIdOf(0, 1);
     private static final VehicleId BORROWED_POLICE = new VehicleId("borrowed-police");
     private static final VehicleId BORROWED_AMBULANCE = new VehicleId("borrowed-ambulance");
-    private static final long GROUP_DEADLINE_MS = 2_000L; // valore arbitrario: ZoneState lo salva soltanto
-    private static final long UNUSED_START_TIME_MS = 0L; // non usato: i veicoli prestati non hanno un orario di inizio nel nodo che li riceve
+    private static final long GROUP_DEADLINE_MS = 2_000L;
+    private static final long UNUSED_START_TIME_MS = 0L;
 
     @TempDir
     Path tempDir;
@@ -46,9 +46,8 @@ public class ZoneStateCategoriesOnSceneTest {
         zoneState.addEmergency(emergency);
     }
 
-    // helper methods
+    // Helper methods
 
-    // registra un veicolo preso in prestito e lo assegna all'emergenza
     private void borrow(VehicleId vehicleId, VehicleCategory category) {
         zoneState.addBorrowedVehicle(vehicleId, EMERGENCY_ID, category, CONTRACTOR);
         emergency.addAssignedVehicle(new VehicleAssignment(vehicleId, category));
@@ -58,12 +57,9 @@ public class ZoneStateCategoriesOnSceneTest {
         return zoneState.registerArrivalOnScene(EMERGENCY_ID, category, vehicleId);
     }
 
-    // chiude il gruppo: fissa la scadenza dei veicoli arrivati
     private void closeGroup(VehicleCategory category, List<VehicleId> arrived) {
         zoneState.saveOnSceneGroupCompletion(emergency, category, arrived, GROUP_DEADLINE_MS, id -> UNUSED_START_TIME_MS);
     }
-
-    // categorie sul posto
 
     @Test
     void arrivalInOpenGroup_onlyThatCategoryIsOnScene() {
@@ -84,8 +80,8 @@ public class ZoneStateCategoriesOnSceneTest {
     void completedVehicle_categoryIsStillOnScene() {
         borrow(BORROWED_POLICE, VehicleCategory.POLICE);
         closeGroup(VehicleCategory.POLICE, arrive(BORROWED_POLICE, VehicleCategory.POLICE));
-        emergency.markVehicleCompleted(BORROWED_POLICE); // la polizia ha completato, ma l'emergenza resta aperta perché manca l'ambulanza
-        assertEquals(Set.of(VehicleCategory.POLICE), zoneState.categoriesOnScene(emergency)); // ha completato, ma non viene chiamato nessun metodo che lo fa tornare alla base, quindi è ancora sulla scena
+        emergency.markVehicleCompleted(BORROWED_POLICE);
+        assertEquals(Set.of(VehicleCategory.POLICE), zoneState.categoriesOnScene(emergency));
     }
 
     @Test
@@ -101,13 +97,11 @@ public class ZoneStateCategoriesOnSceneTest {
         assertEquals(Set.of(VehicleCategory.POLICE), zoneState.categoriesOnScene(emergency));
     }
 
-    // duplicato dopo l'arrivo
-
     @Test
     void duplicateReportAfterArrival_doesNotRaiseRequirement_soTheGroupCanComplete() {
         borrow(BORROWED_POLICE, VehicleCategory.POLICE);
         List<VehicleId> group = arrive(BORROWED_POLICE, VehicleCategory.POLICE);
-        emergency.updateRequest(Severity.HIGH, List.of(new VehicleRequirement(VehicleCategory.POLICE, 2)), zoneState.categoriesOnScene(emergency)); // la polizia è già sul posto: il numero non cambia
-        assertTrue(zoneState.isOnSceneGroupComplete(emergency, VehicleCategory.POLICE, group)); // il gruppo di veicoli è già al completo
+        emergency.updateRequest(Severity.HIGH, List.of(new VehicleRequirement(VehicleCategory.POLICE, 2)), zoneState.categoriesOnScene(emergency));
+        assertTrue(zoneState.isOnSceneGroupComplete(emergency, VehicleCategory.POLICE, group));
     }
 }

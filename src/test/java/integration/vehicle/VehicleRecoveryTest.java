@@ -33,16 +33,16 @@ import static integration.testkit.Positions.kmNorthOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-// integration tests
+// Integration tests
 public class VehicleRecoveryTest {
 
     private static final Position EMERGENCY_POSITION = new Position(44.5, 12.5);
-    private static final double TRAVEL_KM = 5.0; // il viaggio di andata dura 6 min
+    private static final double TRAVEL_KM = 5.0;
     private static final double HALF_TRAVEL_KM = TRAVEL_KM / 2;
-    private static final double POSITION_TOLERANCE_KM = 0.05; // tolleranza di 50 metri
-    private static final long MINUTE_MS = 60_000L; // ms di viaggio
-    private static final long CRASH_DURING_TRAVEL_MS = 3 * MINUTE_MS; // durata del crash: 3 min (metà della durata del viaggio di andata)
-    private static final long LONG_CRASH_MS = 20 * MINUTE_MS; // durata del crash: 20 min (più del viaggio di andata e ritorno)
+    private static final double POSITION_TOLERANCE_KM = 0.05;
+    private static final long MINUTE_MS = 60_000L;
+    private static final long CRASH_DURING_TRAVEL_MS = 3 * MINUTE_MS;
+    private static final long LONG_CRASH_MS = 20 * MINUTE_MS;
     private static final long SHORT_CRASH_MS = 1_000L;
     private static final long LONG_INTERVENTION_MS = 10 * MINUTE_MS;
     private static final int UNUSED_TIMEOUT_MS = 1;
@@ -73,7 +73,7 @@ public class VehicleRecoveryTest {
         Await.await(vertx.close());
     }
 
-    // helper methods
+    // Helper methods
 
     private Emergency createOpenEmergency() {
         return EmergencyFactory.createOpenEmergency(zoneState, new EmergencyId("e-1"), Severity.HIGH, EMERGENCY_POSITION, 1);
@@ -85,12 +85,10 @@ public class VehicleRecoveryTest {
         return vehicle;
     }
 
-    // checkpoint di un veicolo locale in viaggio verso l'emergenza
     private VehicleCheckpoint enRouteCheckpoint(Vehicle vehicle, Position position, long elapsedMs) {
         return new VehicleCheckpoint(vehicle.getId(), VehicleStatus.EN_ROUTE, position, EMERGENCY_POSITION, System.currentTimeMillis() - elapsedMs, null, null, null, null);
     }
 
-    // esegue l'azione sull'event loop di Vert.x, così i timer impostati dall'azione partono solo a azione finita
     private void runOnEventLoop(Runnable action) throws Exception {
         CompletableFuture<Void> done = new CompletableFuture<>();
         vertx.getOrCreateContext().runOnContext(unused -> {
@@ -135,6 +133,6 @@ public class VehicleRecoveryTest {
         VehicleCheckpoint checkpoint = new VehicleCheckpoint(vehicle.getId(), VehicleStatus.ON_SCENE, EMERGENCY_POSITION, null, startedAt, null, null, startedAt, startedAt + LONG_INTERVENTION_MS);
         recovery.restoreVehicles(List.of(checkpoint));
         runOnEventLoop(recovery::recoverAfterCrash);
-        assertEquals(VehicleStatus.ON_SCENE, vehicle.getStatus()); // il veicolo sta ancora eseguendo l'intervento sull'emergenza
+        assertEquals(VehicleStatus.ON_SCENE, vehicle.getStatus());
     }
 }

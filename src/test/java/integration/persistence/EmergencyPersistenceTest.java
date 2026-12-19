@@ -24,7 +24,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// integration tests
+// Integration tests
 public class EmergencyPersistenceTest {
 
     private static final Position EMERGENCY_POSITION = new Position(44.5, 12.5);
@@ -35,11 +35,11 @@ public class EmergencyPersistenceTest {
     private static final ZoneId CONTRACTOR_B = ZoneGridFactory.zoneIdOf(0, 2);
     private static final VehicleId BORROWED = new VehicleId("borrowed");
     private static final VehicleId VEHICLE_BORROWED_WITH_DEADLINE = new VehicleId("borrowed-with-deadline");
-    private static final VehicleId VEHICLE_BORROWED_WITHOUT_DEADLINE =  new VehicleId("borrowed-without-deadline");
+    private static final VehicleId VEHICLE_BORROWED_WITHOUT_DEADLINE = new VehicleId("borrowed-without-deadline");
     private static final VehicleId VEHICLE_COMPLETED = new VehicleId("completed");
     private static final VehicleId VEHICLE_ARRIVED = new VehicleId("arrived");
     private static final VehicleId VEHICLE_ARRIVING_AFTER_RESTART = new VehicleId("arriving-after-restart");
-    private static final long ARBITRARY_DEADLINE_MS = 100L; // istante arbitrario di completamento dell'intervento del vicolo sull'emergenza
+    private static final long ARBITRARY_DEADLINE_MS = 100L;
 
     @TempDir
     Path tempDir;
@@ -52,16 +52,14 @@ public class EmergencyPersistenceTest {
         zoneState = ZoneStateFactory.createZone(dbFile);
     }
 
-    // helper methods
+    // Helper methods
 
-    // simula il riavvio del nodo (ripopolando le mappe)
     private ZoneState restart() {
         ZoneState restarted = ZoneStateFactory.createZone(dbFile);
         restarted.restoreEmergencies();
         return restarted;
     }
 
-    // crea un'emergenza che richiede il numero indicato di veicoli della polizia
     private Emergency createOpenEmergency(int policeQuantity) {
         return EmergencyFactory.createOpenEmergency(zoneState, EMERGENCY_ID, EMERGENCY_TYPE, EMERGENCY_SEVERITY, EMERGENCY_POSITION, policeQuantity);
     }
@@ -96,12 +94,13 @@ public class EmergencyPersistenceTest {
         zoneState.addBorrowedVehicle(VEHICLE_BORROWED_WITHOUT_DEADLINE, EMERGENCY_ID, VehicleCategory.POLICE, CONTRACTOR_B);
         emergency.addAssignedVehicle(Assignments.police(VEHICLE_BORROWED_WITH_DEADLINE));
         emergency.addAssignedVehicle(Assignments.police(VEHICLE_BORROWED_WITHOUT_DEADLINE));
-        zoneState.saveOnSceneGroupCompletion(emergency, VehicleCategory.POLICE, List.of(VEHICLE_BORROWED_WITH_DEADLINE), ARBITRARY_DEADLINE_MS, vehicleId -> null); // fissa la scadenza solo per il primo
+        zoneState.saveOnSceneGroupCompletion(emergency, VehicleCategory.POLICE, List.of(VEHICLE_BORROWED_WITH_DEADLINE), ARBITRARY_DEADLINE_MS, vehicleId -> null);
         zoneState.markDeadlineAcked(EMERGENCY_ID, VEHICLE_BORROWED_WITH_DEADLINE);
         Map<VehicleId, BorrowedVehicleInfo> borrowed = restart().getBorrowedVehicles().get(EMERGENCY_ID);
         assertEquals(ARBITRARY_DEADLINE_MS, borrowed.get(VEHICLE_BORROWED_WITH_DEADLINE).deadlineMillis());
         assertTrue(borrowed.get(VEHICLE_BORROWED_WITH_DEADLINE).deadlineAcked());
         assertNull(borrowed.get(VEHICLE_BORROWED_WITHOUT_DEADLINE).deadlineMillis());
+        assertFalse(borrowed.get(VEHICLE_BORROWED_WITHOUT_DEADLINE).deadlineAcked());
     }
 
     @Test

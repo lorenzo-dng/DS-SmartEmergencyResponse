@@ -6,7 +6,8 @@ import domain.vehicle.VehicleId;
 import domain.zone.ZoneId;
 import io.vertx.core.json.JsonObject;
 
-public record ArrivedOnScene(EmergencyId emergencyId, VehicleId vehicleId, VehicleCategory category, ZoneId contractorZoneId) {
+public record ArrivedOnScene(EmergencyId emergencyId, VehicleId vehicleId, VehicleCategory category,
+                             ZoneId contractorZoneId) {
 
     public JsonObject toJson() {
         return new JsonObject()

@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
-// descrizione del sistema avviato, letta dai file generati da DeploymentGenerator (grid.json e vehicles.json)
 public final class Deployment {
 
     private final JsonObject grid;
@@ -34,12 +33,10 @@ public final class Deployment {
         return zoneIds;
     }
 
-    // porta con cui il nodo è raggiungibile dal computer
     public int portOf(String zoneId) {
         return zone(zoneId).getInteger("port");
     }
 
-    // restituisce l'oggetto json (nel file) della zona
     private JsonObject zone(String zoneId) {
         JsonArray zones = grid.getJsonArray("zones");
         for (int i = 0; i < zones.size(); i++) {
@@ -50,7 +47,6 @@ public final class Deployment {
         throw new IllegalArgumentException("Unknown zone: " + zoneId);
     }
 
-    // parte centrale della zona
     public Position centerOf(String zoneId) {
         JsonObject zone = zone(zoneId);
         double cellHeight = (grid.getDouble("mapLatMax") - grid.getDouble("mapLatMin")) / grid.getInteger("rows");
@@ -60,7 +56,6 @@ public final class Deployment {
         return new Position(lat, lon);
     }
 
-    // posizione della base dei veicoli di una categoria in una zona
     public Position baseOf(String zoneId, VehicleCategory category) {
         JsonArray bases = vehicles.getJsonObject(zoneId).getJsonArray(category.name());
         if (bases == null || bases.isEmpty()) {
@@ -70,7 +65,6 @@ public final class Deployment {
         return new Position(base.getDouble("lat"), base.getDouble("lon"));
     }
 
-    // numero di veicoli di una categoria in una zona
     public int vehicleCount(String zoneId, VehicleCategory category) {
         JsonArray bases = vehicles.getJsonObject(zoneId).getJsonArray(category.name());
         return bases == null ? 0 : bases.size();

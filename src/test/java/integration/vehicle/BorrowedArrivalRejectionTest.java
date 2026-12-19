@@ -28,11 +28,11 @@ import static integration.testkit.Positions.kmNorthOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-// integration tests
+// Integration tests
 public class BorrowedArrivalRejectionTest {
 
     private static final Position EMERGENCY_POSITION = new Position(44.5, 12.5);
-    private static final Position BASE_POSITION = kmNorthOf(EMERGENCY_POSITION, 0.03); // base a circa 30 m dall'emergenza
+    private static final Position BASE_POSITION = kmNorthOf(EMERGENCY_POSITION, 0.03);
     private static final EmergencyId EMERGENCY_ID = new EmergencyId("e-1");
     private static final ZoneId REQUESTER_ZONE = ZoneGridFactory.zoneIdOf(0, 1);
     private static final long CYCLE_TIMEOUT_MS = 10_000;
@@ -61,9 +61,8 @@ public class BorrowedArrivalRejectionTest {
         Await.await(vertx.close());
     }
 
-    // helper methods
+    // Helper methods
 
-    // crea un veicolo prestato che sta per arrivare sull'emergenza
     private Vehicle createLentVehicleArrivingNow() {
         Vehicle vehicle = new Vehicle(new VehicleId("lent"), VehicleCategory.POLICE, BASE_POSITION);
         vehicle.setPosition(EMERGENCY_POSITION);
@@ -76,13 +75,13 @@ public class BorrowedArrivalRejectionTest {
 
     @Test
     void rejectedArrival_endsTheLoanAtOnce_andVehicleReturnsToBase() throws InterruptedException {
-        nodeClient.rejectArrivals(); // l'initiator risponde 409: il veicolo non serve più
+        nodeClient.rejectArrivals();
         Vehicle vehicle = createLentVehicleArrivingNow();
-        lifecycleManager.start(); // avanza la posizione del veicolo
+        lifecycleManager.start();
         Await.until(() -> vehicle.isAtBase() && vehicle.getStatus() == VehicleStatus.AVAILABLE, CYCLE_TIMEOUT_MS, "Rejected vehicle is back at base and available");
         assertEquals(BASE_POSITION, vehicle.getPosition());
-        assertFalse(zoneState.hasActiveLoan(vehicle.getId())); // il prestito è terminato: la zona può riassegnare il veicolo
-        assertEquals(1, nodeClient.arrivalNotifications().size()); // l'arrivo è stato notificato una sola volta, alla zona che aveva richiesto il veicolo
+        assertFalse(zoneState.hasActiveLoan(vehicle.getId()));
+        assertEquals(1, nodeClient.arrivalNotifications().size());
         assertEquals(REQUESTER_ZONE, nodeClient.arrivalNotifications().getFirst().requesterZoneId());
     }
 }

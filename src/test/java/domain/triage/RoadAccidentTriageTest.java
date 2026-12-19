@@ -6,9 +6,10 @@ import domain.triage.common.TriageResult;
 import domain.triage.roadaccident.RoadAccidentTriage;
 import domain.triage.roadaccident.VehiclesInvolved;
 import org.junit.jupiter.api.Test;
-import static org.junit.jupiter.api.Assertions.*;
 
-// unit tests
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+// Unit tests
 public class RoadAccidentTriageTest {
 
     @Test

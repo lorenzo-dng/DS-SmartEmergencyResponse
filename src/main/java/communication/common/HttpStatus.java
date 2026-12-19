@@ -1,6 +1,5 @@
 package communication.common;
 
-// codici di stato http
 public final class HttpStatus {
 
     public static final int OK = 200;
@@ -13,12 +12,10 @@ public final class HttpStatus {
     private static final int SUCCESS_BOUND = 300;
     private static final int SERVER_ERROR_MIN = 500;
 
-    // il messaggio è stato ricevuto ed elaborato (ack)
     public static boolean isSuccess(int statusCode) {
         return statusCode >= SUCCESS_MIN && statusCode < SUCCESS_BOUND;
     }
 
-    // errore del server, il messaggio viene ritentato
     public static boolean isServerError(int statusCode) {
         return statusCode >= SERVER_ERROR_MIN;
     }

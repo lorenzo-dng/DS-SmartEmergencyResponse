@@ -20,11 +20,10 @@ public class EmergencyDispatcher {
     private final ZoneState zoneState;
     private final LocalAssignment localAssignment;
     private final CrossZoneAssignment crossZoneAssignment;
+    private static final Logger log = LoggerFactory.getLogger(EmergencyDispatcher.class);
 
     private record ContractorCategory(ZoneId contractorZoneId, VehicleCategory category) {
-    } // contractor e categoria dei veicoli presi in prestito
-
-    private static final Logger log = LoggerFactory.getLogger(EmergencyDispatcher.class);
+    }
 
     public EmergencyDispatcher(ZoneState zoneState, LocalAssignment localAssignment, CrossZoneAssignment crossZoneAssignment) {
         this.zoneState = zoneState;
@@ -32,33 +31,30 @@ public class EmergencyDispatcher {
         this.crossZoneAssignment = crossZoneAssignment;
     }
 
-    // gestisce una nuova emergenza, prima localmente (fasi 1 e 2), poi cross-zona (fase 3)
     public Future<Void> dispatch(Emergency emergency) {
-        List<VehicleCategory> stillUncovered = localAssignment.handleEmergency(emergency); // recupera le categorie di veicoli ancora da assegnare (dopo aver eseguito fase 1 e 2)
+        List<VehicleCategory> stillUncovered = localAssignment.handleEmergency(emergency);
         List<Future<Void>> categoryFutures = new ArrayList<>();
-        for (VehicleCategory category : stillUncovered) { // per ogni categoria di veicolo ancora scoperta
-            categoryFutures.add(crossZoneAssignment.requestProposalsForCategory(emergency, category)); // esegue la fase 3
+        for (VehicleCategory category : stillUncovered) {
+            categoryFutures.add(crossZoneAssignment.requestProposalsForCategory(emergency, category));
         }
-        return Future.join(categoryFutures).mapEmpty(); // attende tutte e restituisce Future<Void>
+        return Future.join(categoryFutures).mapEmpty();
     }
 
-    // initiator: al riavvio dopo un crash rinvia la conferma ai contractor per i veicoli presi in prestito di cui non è stata ricevuta la conferma (se la prenotazione è ancora valida il contractor attiva i veicoli, se li ha già attivati conferma senza riattivarli, altrimenti risponde 410 e l'initiator li ritira)
     public void resendUnconfirmedResolutions() {
-        for (Map.Entry<EmergencyId, Map<VehicleId, BorrowedVehicleInfo>> emergencyEntry : zoneState.getBorrowedVehicles().entrySet()) { // per ogni emergenza con veicoli presi in prestito
-            Map<ContractorCategory, List<VehicleId>> unconfirmed = new HashMap<>(); // veicoli senza conferma (raggruppati per contractor e categoria)
-            for (Map.Entry<VehicleId, BorrowedVehicleInfo> entry : emergencyEntry.getValue().entrySet()) { // per ogni veicolo preso in prestito
+        for (Map.Entry<EmergencyId, Map<VehicleId, BorrowedVehicleInfo>> emergencyEntry : zoneState.getBorrowedVehicles().entrySet()) {
+            Map<ContractorCategory, List<VehicleId>> unconfirmed = new HashMap<>();
+            for (Map.Entry<VehicleId, BorrowedVehicleInfo> entry : emergencyEntry.getValue().entrySet()) {
                 BorrowedVehicleInfo info = entry.getValue();
-                if (!info.confirmationAcked()) { // se il contractor non ha confermato di aver attivato il veicolo
-                    unconfirmed.computeIfAbsent(new ContractorCategory(info.contractorZoneId(), info.category()), k -> new ArrayList<>()).add(entry.getKey()); // aggiunge il evicolo alla mappa
+                if (!info.confirmationAcked()) {
+                    unconfirmed.computeIfAbsent(new ContractorCategory(info.contractorZoneId(), info.category()), k -> new ArrayList<>()).add(entry.getKey());
                 }
             }
-            for (Map.Entry<ContractorCategory, List<VehicleId>> group : unconfirmed.entrySet()) { // per ogni gruppo di veicoli senza conferma
-                crossZoneAssignment.deliverResolution(emergencyEntry.getKey(), group.getKey().category(), group.getKey().contractorZoneId(), group.getValue()); // invia al contractor l'esito conclusivo della negoziazione
+            for (Map.Entry<ContractorCategory, List<VehicleId>> group : unconfirmed.entrySet()) {
+                crossZoneAssignment.deliverResolution(emergencyEntry.getKey(), group.getKey().category(), group.getKey().contractorZoneId(), group.getValue());
             }
         }
     }
 
-    // al riavvio dopo un crash: rilancia l'assegnazione delle emergenze ripristinate dal db che hanno ancora slot scoperti (fasi 1, 2, 3)
     public void redispatchUncoveredEmergencies() {
         for (Emergency emergency : zoneState.getOpenEmergencies()) {
             boolean uncovered = emergency.getRequiredVehicles().stream()
@@ -66,7 +62,7 @@ public class EmergencyDispatcher {
             if (uncovered) {
                 try {
                     dispatch(emergency).onFailure(err -> log.error("Re-dispatch failed for emergency {}", emergency.getId().value(), err));
-                } catch (RuntimeException e) { // un errore qui non deve impedire l'avvio del nodo
+                } catch (RuntimeException e) {
                     log.error("Re-dispatch failed for emergency {}", emergency.getId().value(), e);
                 }
             }

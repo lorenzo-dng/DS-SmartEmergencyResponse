@@ -16,45 +16,52 @@ import node.topology.ZoneGridFactory;
 import node.vehicle.VehicleLifecycleManager;
 import node.vehicle.VehiclePopulator;
 import node.vehicle.VehicleRecovery;
-import node.zone.*;
+import node.zone.CrossZoneAssignment;
+import node.zone.EmergencyDispatcher;
+import node.zone.LocalAssignment;
+import node.zone.ZoneState;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Path;
 import java.util.Map;
 
-// crea una zona
 public class Main {
 
     private static final Logger log = LoggerFactory.getLogger(Main.class);
 
     public static void main(String[] args) {
 
-        // 1) Configurazione e topologia della zona
-        NodeConfig config = NodeConfig.fromEnvironment(); // legge i parametri della zona da creare dalle variabili d'ambiente Docker (proprie del container avviato)
-        ZoneId myZoneId = ZoneGridFactory.zoneIdOf(config.zoneRow(), config.zoneCol()); // definisce l'id della zona
-        Map<ZoneId, Zone> grid = ZoneGridFactory.buildGrid(config.gridRows(), config.gridCols(), config.mapLatMin(), config.mapLatMax(), config.mapLonMin(), config.mapLonMax()); // costruisce la griglia
-        Zone myZone = grid.get(myZoneId); // crea la zona (cercandola per id nella mappa restituita dalla creazione della griglia)
+        // Zone configuration and topology
+
+        NodeConfig config = NodeConfig.fromEnvironment();
+        ZoneId myZoneId = ZoneGridFactory.zoneIdOf(config.zoneRow(), config.zoneCol());
+        Map<ZoneId, Zone> grid = ZoneGridFactory.buildGrid(config.gridRows(), config.gridCols(), config.mapLatMin(), config.mapLatMax(), config.mapLonMin(), config.mapLonMax());
+        Zone myZone = grid.get(myZoneId);
         if (myZone == null) {
             throw new IllegalStateException("Zone not found in computed grid: " + myZoneId);
         }
 
-        // 2) Persistenza e stato
+        // Persistence and state
+
         SqliteDatabase database = new SqliteDatabase(config.dbPath());
-        LoanRepository loanRepository = new LoanRepository(database); // inizializza il repository dei prestiti cross-zona
+        LoanRepository loanRepository = new LoanRepository(database);
         VehicleRepository vehicleRepository = new VehicleRepository(database);
         EmergencyRepository emergencyRepository = new EmergencyRepository(database);
-        ZoneState zoneState = new ZoneState(myZone, database, loanRepository, vehicleRepository, emergencyRepository); //inizializza lo stato della zona
+        ZoneState zoneState = new ZoneState(myZone, database, loanRepository, vehicleRepository, emergencyRepository);
 
-        // 3) Popolamento iniziale
-        VehiclePopulator.populate(zoneState, Path.of(config.vehiclesConfigPath())); // popola i veicoli iniziali della zona
+        // Initial population
 
-        // 4) Runtime Vert.x e client
+        VehiclePopulator.populate(zoneState, Path.of(config.vehiclesConfigPath()));
+
+        // Vert.x runtime and clients
+
         Vertx vertx = Vertx.vertx();
         ContractNetNodeClient contractNetClient = new ContractNetNodeClient(vertx, config::addressFor, config.neighborTimeoutMs());
         LoanNodeClient client = new LoanNodeClient(vertx, config::addressFor, config.neighborTimeoutMs(), config.loanRetryIntervalMs());
 
-        // 5) Componenti di dominio e coordinamento
+        // Domain and coordination components
+
         LocalAssignment localAssignment = new LocalAssignment(zoneState);
         CrossZoneAssignment crossZoneAssignment = new CrossZoneAssignment(zoneState, localAssignment, contractNetClient, myZone.getNeighbors());
         EmergencyDispatcher emergencyDispatcher = new EmergencyDispatcher(zoneState, localAssignment, crossZoneAssignment);
@@ -62,12 +69,14 @@ public class Main {
         VehicleRecovery recovery = new VehicleRecovery(zoneState, vertx, client, config.timeScale(), lifecycleManager);
         Contractor contractor = new Contractor(zoneState, vehicleRepository, vertx, config.reservationTimeoutMs());
 
-        // 6) Ripristino dello stato salvato (è fondamentale che sia qui e non nel verticle perche è un'operazione bloccante dato che accede al db, e l'event loop non dovrebbe mai bloccarsi)
-        zoneState.restoreEmergencies(); // ricarica dal db le emergenze aperte
-        recovery.restoreVehicles(vehicleRepository.loadAll()); // ricarica dal db i veicoli non AVAILABLE
+        // Restoration of saved state
 
-        // 7) Avvio del server HTTP
-        vertx.deployVerticle(new NodeServer(config.httpPort(), zoneState, localAssignment, contractor, lifecycleManager, emergencyDispatcher, recovery)) // avvia il server http (prima ricostruisce quanto è accaduto durante il crash)
+        zoneState.restoreEmergencies();
+        recovery.restoreVehicles(vehicleRepository.loadAll());
+
+        // HTTP server startup
+
+        vertx.deployVerticle(new NodeServer(config.httpPort(), zoneState, localAssignment, contractor, lifecycleManager, emergencyDispatcher, recovery))
                 .onSuccess(deploymentId -> log.info("Node started: zone {} (row={}, col={}), listening on port {}", myZoneId.value(), config.zoneRow(), config.zoneCol(), config.httpPort()))
                 .onFailure(err -> {
                     log.error("Node failed to start", err);

@@ -8,11 +8,9 @@ import domain.vehicle.VehicleCategory;
 
 import java.util.List;
 
-// classe di valutazione (gravita + veicoli) dell'emergenza
 public class AssaultTriage {
 
     public static TriageResult evaluate(PeopleInvolved peopleInvolved, Answer injuries) {
-        // 1) alta
         if (injuries == Answer.YES) {
             List<VehicleRequirement> vehicles = (peopleInvolved == PeopleInvolved.MORE_THAN_FIVE)
                     ? List.of(new VehicleRequirement(VehicleCategory.POLICE, 2), new VehicleRequirement(VehicleCategory.AMBULANCE, 1))
@@ -21,7 +19,6 @@ public class AssaultTriage {
             return new TriageResult(Severity.HIGH, vehicles);
         }
 
-        // 2) media / bassa
         if (injuries == Answer.NO || injuries == Answer.DONT_KNOW) {
             if (peopleInvolved == PeopleInvolved.MORE_THAN_FIVE) {
                 return new TriageResult(Severity.MEDIUM, List.of(new VehicleRequirement(VehicleCategory.POLICE, 2)));
@@ -32,7 +29,6 @@ public class AssaultTriage {
             return new TriageResult(Severity.LOW, List.of(new VehicleRequirement(VehicleCategory.POLICE, 1)));
         }
 
-        // 3) non classificabile
         throw new IllegalStateException("Unreachable: assault classification incomplete");
     }
 }

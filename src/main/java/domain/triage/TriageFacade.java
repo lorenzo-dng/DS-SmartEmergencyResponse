@@ -15,7 +15,6 @@ import domain.triage.roadaccident.RoadAccidentTriage;
 import domain.triage.roadobstruction.RoadObstructionAnswers;
 import domain.triage.roadobstruction.RoadObstructionTriage;
 
-// può essere vista come un'interfaccia, che in base all'emergenza richiama il suo metodo di valutazione (gravita + veicoli)
 public class TriageFacade {
 
     public static TriageResult classify() {

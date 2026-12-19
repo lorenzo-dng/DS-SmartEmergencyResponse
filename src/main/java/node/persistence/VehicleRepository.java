@@ -10,7 +10,6 @@ import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
-// salva lo stato di un veicolo
 public class VehicleRepository {
 
     private final SqliteDatabase database;
@@ -20,11 +19,9 @@ public class VehicleRepository {
         createTableIfNotExists();
     }
 
-    // crea la tabella
     private void createTableIfNotExists() {
-        // query sql
         String sql = "CREATE TABLE IF NOT EXISTS vehicle_checkpoints" +
-                "(vehicle_id TEXT PRIMARY KEY," + // colonna
+                "(vehicle_id TEXT PRIMARY KEY," +
                 "status TEXT NOT NULL," +
                 "lat REAL NOT NULL, " +
                 "lon REAL NOT NULL," +
@@ -35,15 +32,14 @@ public class VehicleRepository {
                 "requester_zone_id TEXT," +
                 "on_scene_started_at INTEGER," +
                 "on_scene_deadline INTEGER)";
-        try (Connection conn = database.open(); // apre la connessione al database
+        try (Connection conn = database.open();
              Statement stmt = conn.createStatement()) {
-            stmt.execute(sql); // crea la tabella
+            stmt.execute(sql);
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to initialize checkpoint persistence: " + e.getMessage(), e);
         }
     }
 
-    // inserisce o aggiorna lo stato di un veicolo non AVAILABLE
     public void save(VehicleId vehicleId, VehicleStatus status, Position position, Position destination, ActiveLoan loan, Long onSceneStartedAtMillis, Long onSceneDeadlineMillis) {
         try (Connection conn = database.open()) {
             save(conn, vehicleId, status, position, destination, loan, onSceneStartedAtMillis, onSceneDeadlineMillis);
@@ -55,9 +51,9 @@ public class VehicleRepository {
     public void save(Connection conn, VehicleId vehicleId, VehicleStatus status, Position startPosition, Position destination, ActiveLoan loan, Long onSceneStartedAtMillis, Long onSceneDeadlineMillis) throws SQLException {
         String sql = "INSERT OR REPLACE INTO vehicle_checkpoints" +
                 "(vehicle_id, status, lat, lon, dest_lat, dest_lon, checkpoint_at, emergency_id, requester_zone_id, on_scene_started_at, on_scene_deadline)" +
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"; // valori ancora da specificare (segnaposti)
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, vehicleId.value()); // riempie il primo segnaposto
+            ps.setString(1, vehicleId.value());
             ps.setString(2, status.name());
             ps.setDouble(3, startPosition.latitude());
             ps.setDouble(4, startPosition.longitude());
@@ -90,7 +86,6 @@ public class VehicleRepository {
         }
     }
 
-    // rimuove il checkpoint quando il veicolo torna AVAILABLE
     public void delete(VehicleId vehicleId) {
         try (Connection conn = database.open()) {
             delete(conn, vehicleId);
@@ -100,29 +95,28 @@ public class VehicleRepository {
     }
 
     public void delete(Connection conn, VehicleId vehicleId) throws SQLException {
-        String sql = "DELETE FROM vehicle_checkpoints WHERE vehicle_id = ?"; // query sql
+        String sql = "DELETE FROM vehicle_checkpoints WHERE vehicle_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, vehicleId.value());  // riempie il primo segnaposto
-            ps.executeUpdate(); // rimuove il checkpoint del veicolo
+            ps.setString(1, vehicleId.value());
+            ps.executeUpdate();
         }
     }
 
-    // ricarica tutti i checkpoint al riavvio del nodo dopo il crash
     public List<VehicleCheckpoint> loadAll() {
         List<VehicleCheckpoint> checkpoints = new ArrayList<>();
-        String sql = "SELECT vehicle_id, status, lat, lon, dest_lat, dest_lon, checkpoint_at, emergency_id, requester_zone_id, on_scene_started_at, on_scene_deadline FROM vehicle_checkpoints"; // query sql
+        String sql = "SELECT vehicle_id, status, lat, lon, dest_lat, dest_lon, checkpoint_at, emergency_id, requester_zone_id, on_scene_started_at, on_scene_deadline FROM vehicle_checkpoints";
         try (Connection conn = database.open();
              Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) { // esegue la query e restituisce i risultati delle colonne (righe)
-            while (rs.next()) { // per ogni riga (risultato) restituita
+             ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
                 Position destination = null;
                 double destLat = rs.getDouble("dest_lat");
-                if (!rs.wasNull()) { // se destLat non è null (ma può essere latitudine 0 - ResultSet imposta 0 a una valore null)
+                if (!rs.wasNull()) {
                     destination = new Position(destLat, rs.getDouble("dest_lon"));
                 }
                 String emergencyId = rs.getString("emergency_id");
                 Long onSceneStartedAt = rs.getLong("on_scene_started_at");
-                if (rs.wasNull()) { // se onSceneStartedAt è null (e non 0), allora imposta onSceneStartedAt a null (ResultSet imposta 0 a un valore null)
+                if (rs.wasNull()) {
                     onSceneStartedAt = null;
                 }
                 Long onSceneDeadline = rs.getLong("on_scene_deadline");
@@ -143,6 +137,6 @@ public class VehicleRepository {
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to load vehicle checkpoints: " + e.getMessage(), e);
         }
-        return checkpoints; // restituisce la lista di record
+        return checkpoints;
     }
 }

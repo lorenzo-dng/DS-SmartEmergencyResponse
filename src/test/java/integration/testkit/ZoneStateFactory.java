@@ -12,7 +12,6 @@ import node.zone.ZoneState;
 import java.nio.file.Path;
 import java.util.Set;
 
-// costruisce una zona che copra tutta la mappa
 public final class ZoneStateFactory {
 
     public static final ZoneId ZONE_ID = ZoneGridFactory.zoneIdOf(0, 0);
@@ -25,9 +24,8 @@ public final class ZoneStateFactory {
         return create(dbFile, ZONE_ID);
     }
 
-    // crea una zona (e simula il riavvio di un nodo, senza ripopolare le mappe)
     public static ZoneState create(Path dbFile, ZoneId zoneId) {
-        Zone zone = new Zone(zoneId, MAP_LAT_MIN, MAP_LAT_MAX, MAP_LON_MIN, MAP_LON_MAX, true, true, Set.of()); // la zona copre tutta la mappa
+        Zone zone = new Zone(zoneId, MAP_LAT_MIN, MAP_LAT_MAX, MAP_LON_MIN, MAP_LON_MAX, true, true, Set.of());
         SqliteDatabase database = new SqliteDatabase(dbFile.toString());
         return new ZoneState(zone, database, new LoanRepository(database), new VehicleRepository(database), new EmergencyRepository(database));
     }

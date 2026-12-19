@@ -7,7 +7,6 @@ import domain.vehicle.VehicleCategory;
 
 import java.util.List;
 
-// classe di valutazione (gravita + veicoli) dell'emergenza
 public class CardiacArrestTriage {
 
     private static final TriageResult RESULT = new TriageResult(Severity.HIGH, List.of(new VehicleRequirement(VehicleCategory.AMBULANCE, 1)));

@@ -31,7 +31,7 @@ import static integration.testkit.Assignments.police;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// integration tests
+// Integration tests
 public class OnSceneGroupBarrierTest {
 
     private static final Position EMERGENCY_POSITION = new Position(44.5, 12.5);
@@ -43,7 +43,7 @@ public class OnSceneGroupBarrierTest {
     private static final int REQUIRED_POLICE_VEHICLE = 2;
     private static final long FIRST_ARRIVAL_MS = 1_000L;
     private static final long LAST_ARRIVAL_MS = 5_000L;
-    private static final long INTERVENTION_DURATION_MS = 2_000L; // durata dell'intervento sull'emergenza
+    private static final long INTERVENTION_DURATION_MS = 2_000L;
     private static final double REAL_TIME_SCALE = 1.0;
 
     @TempDir
@@ -73,9 +73,8 @@ public class OnSceneGroupBarrierTest {
         Await.await(vertx.close());
     }
 
-    // helper methods
+    // Helper methods
 
-    // registra un veicolo preso in prestito da un contractor e lo assegna all'emergenza
     private void borrow(VehicleId vehicleId, ZoneId contractor) {
         zoneState.addBorrowedVehicle(vehicleId, EMERGENCY_ID, VehicleCategory.POLICE, contractor);
         emergency.addAssignedVehicle(police(vehicleId));
@@ -92,9 +91,18 @@ public class OnSceneGroupBarrierTest {
         lifecycleManager.handleArrivalOnScene(emergency, VehicleCategory.POLICE, VEHICLE_A, FIRST_ARRIVAL_MS);
         lifecycleManager.handleArrivalOnScene(emergency, VehicleCategory.POLICE, VEHICLE_B, LAST_ARRIVAL_MS);
         List<DeadlineNotification> notifications = nodeClient.deadlineNotifications();
-        long expectedDeadline = LAST_ARRIVAL_MS + INTERVENTION_DURATION_MS; // la scadenza parte dall'arrivo dell'ultimo veicolo
+        long expectedDeadline = LAST_ARRIVAL_MS + INTERVENTION_DURATION_MS;
         assertEquals(List.of(CONTRACTOR_A, CONTRACTOR_B), notifications.stream().map(DeadlineNotification::contractorZoneId).toList());
         List<Long> actualDeadlines = notifications.stream().map(notification -> notification.message().deadlineMillis()).toList();
-        assertEquals(List.of(expectedDeadline, expectedDeadline), actualDeadlines);  // ogni contractor ha la stessa scadenza
+        assertEquals(List.of(expectedDeadline, expectedDeadline), actualDeadlines);
+    }
+
+    @Test
+    void duplicateArrival_ofIncompleteGroup_isRegisteredOnceAndDoesNotCompleteTheGroup() {
+        lifecycleManager.handleArrivalOnScene(emergency, VehicleCategory.POLICE, VEHICLE_A, FIRST_ARRIVAL_MS);
+        lifecycleManager.handleArrivalOnScene(emergency, VehicleCategory.POLICE, VEHICLE_A, FIRST_ARRIVAL_MS + 500);
+        assertTrue(nodeClient.deadlineNotifications().isEmpty());
+        lifecycleManager.handleArrivalOnScene(emergency, VehicleCategory.POLICE, VEHICLE_B, LAST_ARRIVAL_MS);
+        assertEquals(2, nodeClient.deadlineNotifications().size());
     }
 }

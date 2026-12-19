@@ -21,7 +21,7 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-// integration tests
+// Integration tests
 public class ZoneSnapshotTest {
 
     private static final Position POSITION = new Position(44.5, 12.5);
@@ -36,7 +36,8 @@ public class ZoneSnapshotTest {
         zoneState = ZoneStateFactory.createZone(tempDir.resolve("node.db"));
     }
 
-    // restituisce l'unico veicolo dello snapshot
+    // Helper methods
+
     private JsonObject onlyVehicle() {
         return ZoneSnapshotFactory.create(zoneState).getJsonArray("vehicles").getJsonObject(0);
     }

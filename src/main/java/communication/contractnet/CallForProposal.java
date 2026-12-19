@@ -6,11 +6,9 @@ import domain.vehicle.VehicleCategory;
 import domain.zone.ZoneId;
 import io.vertx.core.json.JsonObject;
 
-// initiator -> tutti i contractor (vicini): richiesta di un veicolo per un emergenza
 public record CallForProposal(EmergencyId emergencyId, ZoneId requesterZoneId, Position emergencyPosition,
                               VehicleCategory requiredVehicleCategory, int requiredCount, boolean strictDistanceLimit) {
 
-    // serve all' initiator per inviare una richiesta json ai contractor
     public JsonObject toJson() {
         return new JsonObject()
                 .put("emergencyId", emergencyId.value())
@@ -22,7 +20,6 @@ public record CallForProposal(EmergencyId emergencyId, ZoneId requesterZoneId, P
                 .put("strictDistanceLimit", strictDistanceLimit);
     }
 
-    // serve ai contractor per ricevere il messaggio json
     public static CallForProposal fromJson(JsonObject json) {
         return new CallForProposal(new EmergencyId(json.getString("emergencyId")),
                 new ZoneId(json.getString("requesterZoneId")),

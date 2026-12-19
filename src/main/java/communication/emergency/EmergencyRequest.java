@@ -20,19 +20,17 @@ import domain.triage.roadobstruction.ObstacleType;
 import domain.triage.roadobstruction.RoadObstructionAnswers;
 import io.vertx.core.json.JsonObject;
 
-// gui -> nodo: gestisce la segnalazione di una nuova emergenza
 public record EmergencyRequest(EmergencyType type, Position position, TriageResult triage) {
 
-    // legge e valida il messaggio json
     public static EmergencyRequest fromJson(JsonObject json) {
         if (json != null) {
             try {
                 EmergencyType type = enumValue(json, "type", EmergencyType.class);
                 Position position = new Position(coordinate(json, "lat", -90, 90), coordinate(json, "lon", -180, 180));
-                JsonObject answers = json.getJsonObject("answers"); // vuoto per cardiac arrest
-                return new EmergencyRequest(type, position, classify(type, answers != null ? answers : new JsonObject())); // passa un oggetto vuoto per il caso di cardiac arrest
+                JsonObject answers = json.getJsonObject("answers");
+                return new EmergencyRequest(type, position, classify(type, answers != null ? answers : new JsonObject()));
             } catch (
-                    ClassCastException e) { // un campo ha un tipo diverso da quello atteso (ad esempio un numero al posto di una stringa)
+                    ClassCastException e) {
                 throw new IllegalArgumentException("Invalid field type in request: " + e.getMessage());
             }
         } else {
@@ -40,7 +38,6 @@ public record EmergencyRequest(EmergencyType type, Position position, TriageResu
         }
     }
 
-    // legge una coordinata e verifica che sia un numero compreso nell'intervallo indicato
     private static double coordinate(JsonObject json, String key, double min, double max) {
         Double value = json.getDouble(key);
         if (value == null) {
@@ -52,7 +49,6 @@ public record EmergencyRequest(EmergencyType type, Position position, TriageResu
         return value;
     }
 
-    // calcola il triage dell'emergenza
     private static TriageResult classify(EmergencyType type, JsonObject answers) {
         return switch (type) {
             case CARDIAC_ARREST -> TriageFacade.classify();
@@ -82,7 +78,6 @@ public record EmergencyRequest(EmergencyType type, Position position, TriageResu
         };
     }
 
-    // legge un campo di tipo enum
     private static <E extends Enum<E>> E enumValue(JsonObject json, String key, Class<E> enumType) {
         String value = json.getString(key);
         if (value != null) {

@@ -1,12 +1,10 @@
 'use strict';
 
-// form di invio segnalazioni delle emergenze
-
 const GEOCODER_URL = 'https://nominatim.openstreetmap.org/search';
 const GEOCODER_LANGUAGE = 'it';
-const HTTP_OK = 200; // emergenza già aperta: la segnalazione è una seconda osservazione
-const HTTP_CREATED = 201; // nuova emergenza registrata
-const NO_SELECTION = ''; // valore del segnaposto dei menu a tendina
+const HTTP_OK = 200;
+const HTTP_CREATED = 201;
+const NO_SELECTION = '';
 const formElement = document.getElementById('form');
 const typeSelect = document.getElementById('form-type');
 const questionsContainer = document.getElementById('form-questions');
@@ -14,18 +12,16 @@ const addressInput = document.getElementById('form-address');
 const submitButton = formElement.querySelector('button[type="submit"]');
 const formStatus = document.getElementById('form-status');
 const FORM_DATA_URL = 'form.json';
-const ANSWERS_REFERENCE = 'answers'; // valore di "options" che rimanda all'insieme condiviso delle risposte
-let formData; // contenuto di form.json: { answers, emergencies }
+const ANSWERS_REFERENCE = 'answers';
+let formData;
 
-// errore con un messaggio adatto a essere mostrato all'utente (gli altri errori vanno solo nella console)
-class ReportError extends Error {}
+class ReportError extends Error {
+}
 
-// restituisce le risposte yes / no / don't know oppure direttamente l'oggetto passato come parametro (quando le risposte non sono yes / no / don't know)
 function resolveOptions(options) {
     return options === ANSWERS_REFERENCE ? formData.answers : options;
 }
 
-// mostra dinamicamente le domande in base all'emergenza selezionata
 function renderQuestions() {
     const form = formData.emergencies[typeSelect.value];
     const questions = form ? form.questions : [];
@@ -36,7 +32,6 @@ function questionId(question) {
     return `form-question-${question.key}`;
 }
 
-// crea un elemento menu a tendina dinamico (con le opzione passate come parametro - passato in html)
 function createSelect(id, options) {
     const select = document.createElement('select');
     select.id = id;
@@ -48,14 +43,12 @@ function createSelect(id, options) {
     return select;
 }
 
-// crea un label dinamico (passato in html)
 function labelled(text, control) {
     const label = document.createElement('label');
     label.append(text, control);
     return label;
 }
 
-// invia la segnalazione dell'emergenza
 async function submitForm(event) {
     event.preventDefault();
     const type = typeSelect.value;
@@ -64,9 +57,14 @@ async function submitForm(event) {
     try {
         const position = await geocode(addressInput.value.trim());
         const zone = zoneAt(position);
-        const response = await postEmergency(zone, {type, lat: position.lat, lon: position.lon, answers: readAnswers(type)});
+        const response = await postEmergency(zone, {
+            type,
+            lat: position.lat,
+            lon: position.lon,
+            answers: readAnswers(type)
+        });
         setFormStatus(describeOutcome(zone, response.status), 'success');
-        addressInput.value = ''; // tipo e risposte restano, per ripetere rapidamente la segnalazione
+        addressInput.value = '';
     } catch (error) {
         if (!(error instanceof ReportError)) {
             console.error(error);
@@ -77,9 +75,8 @@ async function submitForm(event) {
     }
 }
 
-// mostra un messaggio nel paragrafo indicato; esito: 'success', 'error' oppure niente (messaggio informativo)
 function setFormStatus(message, outcome) {
-    document.dispatchEvent(new CustomEvent('status-updated', { detail: { source: 'form' } }));
+    document.dispatchEvent(new CustomEvent('status-updated', {detail: {source: 'form'}}));
     formStatus.textContent = message;
     formStatus.className = outcome ? `status ${outcome}` : 'status';
 }
@@ -91,14 +88,20 @@ document.addEventListener('status-updated', (event) => {
     }
 });
 
-// cerca l'indirizzo inserito con Nominatim, limitando la ricerca all'area della mappa
 async function geocode(address) {
-    const params = new URLSearchParams({q: address, format: 'json', limit: '1', 'accept-language': GEOCODER_LANGUAGE, viewbox: `${grid.mapLonMin},${grid.mapLatMax},${grid.mapLonMax},${grid.mapLatMin}`, bounded: '1'});
+    const params = new URLSearchParams({
+        q: address,
+        format: 'json',
+        limit: '1',
+        'accept-language': GEOCODER_LANGUAGE,
+        viewbox: `${grid.mapLonMin},${grid.mapLatMax},${grid.mapLonMax},${grid.mapLatMin}`,
+        bounded: '1'
+    });
     let results;
     try {
         const response = await fetch(`${GEOCODER_URL}?${params}`);
         if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`); // l'eccezione viene lanciata per saltare direttamente al blocco catch
+            throw new Error(`HTTP ${response.status}`);
         }
         results = await response.json();
     } catch (error) {
@@ -111,7 +114,6 @@ async function geocode(address) {
     return {lat: Number(results[0].lat), lon: Number(results[0].lon)};
 }
 
-// trova la zona corrispondenza alle coordinate
 function zoneAt(position) {
     const cellHeight = (grid.mapLatMax - grid.mapLatMin) / grid.rows;
     const cellWidth = (grid.mapLonMax - grid.mapLonMin) / grid.cols;
@@ -124,7 +126,6 @@ function zoneAt(position) {
     return zone;
 }
 
-// invia la richiesta di creazione dell'emergenza
 async function postEmergency(zone, report) {
     try {
         return await fetch(`${API_PREFIX}/${zone.id}/emergencies`, {
@@ -138,12 +139,10 @@ async function postEmergency(zone, report) {
     }
 }
 
-// legge le rispose date per la segnalazione
 function readAnswers(type) {
     return Object.fromEntries(formData.emergencies[type].questions.map((q) => [q.key, document.getElementById(questionId(q)).value]));
 }
 
-// traduce il codice di stato http ricevuto in un testo
 function describeOutcome(zone, status) {
     if (status === HTTP_CREATED) {
         return `Report registered (${zone.id}).`;
@@ -154,7 +153,6 @@ function describeOutcome(zone, status) {
     throw new ReportError('The report was not accepted. Try again.');
 }
 
-// legge il file form.json
 async function loadFormData() {
     const response = await fetch(FORM_DATA_URL);
     if (!response.ok) {
@@ -163,7 +161,6 @@ async function loadFormData() {
     formData = await response.json();
 }
 
-// scorre tutte le emergenze del file per popolare il menu a tendina
 function populateTypes() {
     typeSelect.append(new Option('Select…', NO_SELECTION));
     for (const [type, form] of Object.entries(formData.emergencies)) {

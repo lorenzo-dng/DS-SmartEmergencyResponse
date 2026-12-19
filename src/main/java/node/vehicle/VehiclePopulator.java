@@ -13,34 +13,35 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-// legge il file di configurazione dei veicoli e popola la zona con i veicoli
 public class VehiclePopulator {
 
     public static void populate(ZoneState zoneState, Path configPath) {
-        JsonObject root;
-        try {
-            String content = Files.readString(configPath); // legge il contenuto del file come testo grezzo
-            root = new JsonObject(content); // interpreta il testo come oggetto JSON
-        } catch (IOException e) { // il file non esiste
-            throw new IllegalStateException("Cannot read vehicles config file: " + configPath, e);
-        }
+        JsonObject root = readConfig(configPath);
         ZoneId zoneId = zoneState.getZoneId();
-        JsonObject zoneConfig = root.getJsonObject(zoneId.value()); // estrae dal json solo la sezione relativa alla propria zona
-        if (zoneConfig == null) { // nel file non esiste la sezione relativa alla propria zona
+        JsonObject zoneConfig = root.getJsonObject(zoneId.value());
+        if (zoneConfig == null) {
             throw new IllegalStateException("No vehicle configuration found for zone: " + zoneId.value());
         }
-        for (VehicleCategory category : VehicleCategory.values()) { // per ogni categoria di veicolo
-            JsonArray positions = zoneConfig.getJsonArray(category.name()); // prende tutte le posizioni dei veicoli presenti in quella sezione del json
-            if (positions == null) { // se la zona non ha veicoli di questa categoria, si passa alla categoria successiva
-                continue;
-            }
+        for (VehicleCategory category : VehicleCategory.values()) {
+            addVehiclesOfCategory(zoneState, zoneId, category, zoneConfig.getJsonArray(category.name()));
+        }
+    }
 
-            for (int i = 0; i < positions.size(); i++) { // per ogni posizione elencata
-                JsonObject posJson = positions.getJsonObject(i); // prende il contenuto in json
-                Position position = new Position(posJson.getDouble("lat"), posJson.getDouble("lon")); // converte il json nel valore Position di dominio
-                VehicleId vehicleId = new VehicleId(zoneId.value() + "-" + category.name() + "-" + i); // costruisce un id univoco combinando zona + categoria + indice, es. "zone-0-0-AMBULANCE-0"
-                Vehicle vehicle = new Vehicle(vehicleId, category, position); // crea il veicolo vero e proprio
-                zoneState.addVehicle(vehicle); // aggiunge il veicolo alla zona
+    private static JsonObject readConfig(Path configPath) {
+        try {
+            return new JsonObject(Files.readString(configPath));
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot read vehicles config file: " + configPath, e);
+        }
+    }
+
+    private static void addVehiclesOfCategory(ZoneState zoneState, ZoneId zoneId, VehicleCategory category, JsonArray positions) {
+        if (positions != null) {
+            for (int i = 0; i < positions.size(); i++) {
+                JsonObject posJson = positions.getJsonObject(i);
+                Position position = new Position(posJson.getDouble("lat"), posJson.getDouble("lon"));
+                VehicleId vehicleId = new VehicleId(zoneId.value() + "-" + category.name() + "-" + i);
+                zoneState.addVehicle(new Vehicle(vehicleId, category, position));
             }
         }
     }

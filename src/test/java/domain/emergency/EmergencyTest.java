@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// unit tests
+// Unit tests
 public class EmergencyTest {
 
     private static final long MINUTE_MS = 60_000L;
@@ -23,12 +23,12 @@ public class EmergencyTest {
     private static final VehicleId V1 = new VehicleId("v1");
     private static final VehicleId V2 = new VehicleId("v2");
     private static final Set<VehicleCategory> NO_CATEGORY_ON_SCENE = Set.of();
-    private static final long AGING_OBSERVATION_MS = 50; // attesa per verificare se l'aging cresce o resta fermo
-    private static final long AGING_AT_SAVE_MS = 5 * MINUTE_MS; // aging accumulato al salvataggio
-    private static final long CRASH_DURATION_MS = 2 * MINUTE_MS; // tempo tra salvataggio e ripristino
-    private static final long TEST_EXECUTION_TOLERANCE_MS = 1_000; // ritardo dovuto all'esecuzione del test stesso
+    private static final long AGING_OBSERVATION_MS = 50;
+    private static final long AGING_AT_SAVE_MS = 5 * MINUTE_MS;
+    private static final long CRASH_DURATION_MS = 2 * MINUTE_MS;
+    private static final long TEST_EXECUTION_TOLERANCE_MS = 1_000;
 
-    // helper methods
+    // Helper methods
 
     private static Emergency createOpenEmergency(Severity severity, VehicleRequirement... requirements) {
         Emergency emergency = new Emergency(ID, EmergencyType.ASSAULT, POSITION, ZONE);
@@ -48,8 +48,6 @@ public class EmergencyTest {
     private static VehicleAssignment ambulance(VehicleId vehicleId) {
         return new VehicleAssignment(vehicleId, VehicleCategory.AMBULANCE);
     }
-
-    // emergency intervention completion
 
     @Test
     void partialCompletion_keepsEmergencyOpen_andCountsCompletedVehicle() {
@@ -77,13 +75,11 @@ public class EmergencyTest {
     void completionOfUnassignedVehicle_isIgnored() {
         Emergency emergency = createOpenEmergency(Severity.HIGH, need(VehicleCategory.POLICE, 1));
         emergency.addAssignedVehicle(police(V1));
-        emergency.markVehicleCompleted(V2); // V2 non è assegnato
+        emergency.markVehicleCompleted(V2);
         assertEquals(0, emergency.getCompletedCount(VehicleCategory.POLICE));
         assertNotEquals(EmergencyStatus.CLOSED, emergency.getStatus());
         assertEquals(List.of(police(V1)), emergency.getAssignedVehicles());
     }
-
-    // second report for the same emergency
 
     @Test
     void updateRequest_severityIsAveraged() {
@@ -96,13 +92,13 @@ public class EmergencyTest {
     void updateRequest_severityAverageIsRoundedDown() {
         Emergency emergency = createOpenEmergency(Severity.MEDIUM, need(VehicleCategory.POLICE, 1));
         emergency.updateRequest(Severity.HIGH, List.of(need(VehicleCategory.POLICE, 1)), NO_CATEGORY_ON_SCENE);
-        assertEquals(Severity.MEDIUM, emergency.getSeverity()); // (2 + 3) / 2 = 2
+        assertEquals(Severity.MEDIUM, emergency.getSeverity());
     }
 
     @Test
     void updateRequest_mergesRequirementsTakingMaxPerCategory() {
         Emergency emergency = createOpenEmergency(Severity.HIGH, need(VehicleCategory.POLICE, 2), need(VehicleCategory.AMBULANCE, 1));
-        emergency.updateRequest(Severity.HIGH, List.of(need(VehicleCategory.POLICE, 1), need(VehicleCategory.AMBULANCE, 3), need(VehicleCategory.HELICOPTER, 1)), NO_CATEGORY_ON_SCENE); // quantità minore: non riduce quella già richiesta; quantità maggiore: sostituisce quella già richiesta; categoria nuova: viene aggiunta
+        emergency.updateRequest(Severity.HIGH, List.of(need(VehicleCategory.POLICE, 1), need(VehicleCategory.AMBULANCE, 3), need(VehicleCategory.HELICOPTER, 1)), NO_CATEGORY_ON_SCENE);
         Map<VehicleCategory, Integer> byCategory = emergency.getRequiredVehicles().stream().collect(Collectors.toMap(VehicleRequirement::category, VehicleRequirement::quantity));
         assertEquals(Map.of(VehicleCategory.POLICE, 2, VehicleCategory.AMBULANCE, 3, VehicleCategory.HELICOPTER, 1), byCategory);
     }
@@ -111,8 +107,8 @@ public class EmergencyTest {
     void updateRequest_categoryWithVehicleOnScene_keepsItsQuantity_whileOtherCategoriesCanGrow() {
         Emergency emergency = createOpenEmergency(Severity.LOW, need(VehicleCategory.POLICE, 1), need(VehicleCategory.AMBULANCE, 1));
         emergency.updateRequest(Severity.MEDIUM, List.of(need(VehicleCategory.POLICE, 2), need(VehicleCategory.AMBULANCE, 2)), Set.of(VehicleCategory.POLICE));
-        assertEquals(List.of(need(VehicleCategory.POLICE, 1), need(VehicleCategory.AMBULANCE, 2)), emergency.getRequiredVehicles()); // la polizia è già sul posto
-        assertEquals(Severity.LOW, emergency.getSeverity()); // media per difetto tra LOW (1) e MEDIUM (2)
+        assertEquals(List.of(need(VehicleCategory.POLICE, 1), need(VehicleCategory.AMBULANCE, 2)), emergency.getRequiredVehicles());
+        assertEquals(Severity.LOW, emergency.getSeverity());
     }
 
     @Test
@@ -130,8 +126,6 @@ public class EmergencyTest {
         assertEquals(Severity.LOW, emergency.getSeverity());
     }
 
-    // aging
-
     @Test
     void aging_stopsWhenEmergencyIsCovered() throws InterruptedException {
         Emergency emergency = createOpenEmergency(Severity.LOW, need(VehicleCategory.POLICE, 1));
@@ -145,27 +139,25 @@ public class EmergencyTest {
     void aging_resumesWhenVehicleIsRemoved() throws InterruptedException {
         Emergency emergency = createOpenEmergency(Severity.LOW, need(VehicleCategory.POLICE, 1));
         emergency.addAssignedVehicle(police(V1));
-        emergency.removeAssignedVehicle(V1); // veicolo dirottato: l'emergenza torna ad aspettare
+        emergency.removeAssignedVehicle(V1);
         long agingAtRemoval = emergency.getAgingTime();
         Thread.sleep(AGING_OBSERVATION_MS);
         assertTrue(emergency.getAgingTime() > agingAtRemoval, "Aging should resume increasing");
     }
 
-    // recovery after crash
-
     @Test
     void restore_waitingEmergency_agingIncludesTimeElapsedDuringCrash() {
-        long savedAt = System.currentTimeMillis() - CRASH_DURATION_MS; // il salvataggio dell'emergenza è avvenuto 2 minuti fa
-        Emergency restored = Emergency.restore(ID, EmergencyType.ASSAULT, POSITION, ZONE, Severity.LOW, List.of(need(VehicleCategory.POLICE, 1)), List.of(), AGING_AT_SAVE_MS, savedAt, EmergencyStatus.QUEUED, List.of()); // l'emergenza viene ripristinata
-        long expected = AGING_AT_SAVE_MS + CRASH_DURATION_MS; // 5 minuti + 2 minuti = 7 minuti
+        long savedAt = System.currentTimeMillis() - CRASH_DURATION_MS;
+        Emergency restored = Emergency.restore(ID, EmergencyType.ASSAULT, POSITION, ZONE, Severity.LOW, List.of(need(VehicleCategory.POLICE, 1)), List.of(), AGING_AT_SAVE_MS, savedAt, EmergencyStatus.QUEUED, List.of());
+        long expected = AGING_AT_SAVE_MS + CRASH_DURATION_MS;
         long actual = restored.getAgingTime();
         assertTrue(Math.abs(actual - expected) < TEST_EXECUTION_TOLERANCE_MS, "Expected aging around " + expected + " ms, got " + actual + " ms");
     }
 
     @Test
     void restore_coveredEmergency_agingStaysFrozen() {
-        long savedAt = System.currentTimeMillis() - CRASH_DURATION_MS; // il salvataggio dell'emergenza è avvenuto 2 minuti fa
-        Emergency restored = Emergency.restore(ID, EmergencyType.ASSAULT, POSITION, ZONE, Severity.LOW, List.of(need(VehicleCategory.POLICE, 1)), List.of(police(V1)), AGING_AT_SAVE_MS, savedAt, EmergencyStatus.ASSIGNED, List.of()); // l'emergenza viene ripristinata
+        long savedAt = System.currentTimeMillis() - CRASH_DURATION_MS;
+        Emergency restored = Emergency.restore(ID, EmergencyType.ASSAULT, POSITION, ZONE, Severity.LOW, List.of(need(VehicleCategory.POLICE, 1)), List.of(police(V1)), AGING_AT_SAVE_MS, savedAt, EmergencyStatus.ASSIGNED, List.of());
         assertEquals(AGING_AT_SAVE_MS, restored.getAgingTime());
     }
 }

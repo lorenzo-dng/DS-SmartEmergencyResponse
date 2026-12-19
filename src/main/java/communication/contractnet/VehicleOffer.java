@@ -3,8 +3,7 @@ package communication.contractnet;
 import domain.vehicle.VehicleId;
 import io.vertx.core.json.JsonObject;
 
-// rappresenta una singola offerta di veicolo dentro una ProposalSubmission
-public record VehicleOffer(VehicleId vehicleId, double distanceKm ) {
+public record VehicleOffer(VehicleId vehicleId, double distanceKm) {
 
     public JsonObject toJson() {
         return new JsonObject()

@@ -34,7 +34,7 @@ import static integration.testkit.Positions.kmNorthOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// integration tests
+// Integration tests
 public class NodeServerTest {
 
     private static final int HTTP_OK = 200;
@@ -68,21 +68,18 @@ public class NodeServerTest {
         Await.await(vertx.close());
     }
 
-    // helper methods
+    // Helper methods
 
-    // crea un nodo
     private TestNode createNode() throws IOException {
         return TestNode.createNode(vertx, tempDir.resolve("node.db"), ZoneStateFactory.ZONE_ID);
     }
 
-    // aggiunge al nodo un veicolo della polizia a una certa distanza dall'emergenza
     private Vehicle addPoliceVehicle(TestNode node, double distanceKm) {
         Vehicle vehicle = new Vehicle(new VehicleId("v1"), VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, distanceKm));
         node.zoneState().addVehicle(vehicle);
         return vehicle;
     }
 
-    // segnalazione di una categoria qualsiasi, con le risposte indicate
     private static JsonObject reportOf(EmergencyType type, Position position, JsonObject answers) {
         return new JsonObject()
                 .put("type", type.name())
@@ -91,7 +88,6 @@ public class NodeServerTest {
                 .put("answers", answers);
     }
 
-    // emergenza che richiede una pattuglia, coperta da un veicolo preso in prestito
     private void addEmergencyCoveredByBorrowedVehicle(TestNode node) {
         Emergency emergency = EmergencyFactory.createOpenEmergency(node.zoneState(), EMERGENCY_ID, Severity.HIGH, EMERGENCY_POSITION, 1);
         node.zoneState().addBorrowedVehicle(BORROWED_VEHICLE, EMERGENCY_ID, VehicleCategory.POLICE, NEIGHBOR_ZONE);
@@ -102,12 +98,10 @@ public class NodeServerTest {
         return new ArrivedOnScene(EMERGENCY_ID, vehicleId, VehicleCategory.POLICE, NEIGHBOR_ZONE).toJson();
     }
 
-    // risposte di un'aggressione tra due persone, senza feriti
     private static JsonObject assaultAnswers() {
         return new JsonObject().put("peopleInvolved", PeopleInvolved.TWO.name()).put("injuries", Answer.NO.name());
     }
 
-    // copia della segnalazione senza uno dei campi
     private static JsonObject without(JsonObject report, String field) {
         JsonObject copy = report.copy();
         copy.remove(field);
@@ -118,7 +112,6 @@ public class NodeServerTest {
         return response.bodyAsJsonObject().getString("emergencyId");
     }
 
-    // una seconda segnalazione entro la soglia della categoria è un duplicato della prima, una oltre la soglia è una nuova emergenza
     private void assertDuplicateThreshold(EmergencyType type, JsonObject answers, double thresholdKm) throws Exception {
         TestNode node = createNode();
         node.start();
@@ -129,8 +122,6 @@ public class NodeServerTest {
         HttpResponse<Buffer> beyond = client.post(node.port(), Routes.EMERGENCIES, reportOf(type, kmNorthOf(EMERGENCY_POSITION, thresholdKm * 1.1), answers));
         assertEquals(HTTP_CREATED, beyond.statusCode());
     }
-
-    // richieste di emergenza
 
     @Test
     void validReport_createsEmergency_andAssignsClosestVehicle() throws Exception {
@@ -150,12 +141,10 @@ public class NodeServerTest {
         node.start();
         JsonObject report = reportOf(EmergencyType.ASSAULT, EMERGENCY_POSITION, assaultAnswers());
         String firstEmergencyId = client.post(node.port(), Routes.EMERGENCIES, report).bodyAsJsonObject().getString("emergencyId");
-        HttpResponse<Buffer> secondEmergencyId = client.post(node.port(), Routes.EMERGENCIES, report); // stessa segnalazione, nello stesso punto
+        HttpResponse<Buffer> secondEmergencyId = client.post(node.port(), Routes.EMERGENCIES, report);
         assertEquals(HTTP_OK, secondEmergencyId.statusCode());
         assertEquals(firstEmergencyId, secondEmergencyId.bodyAsJsonObject().getString("emergencyId"));
     }
-
-    // Contract Net: nodo come contractor
 
     @Test
     void resolutionAfterReservationTimeout_isRejectedWithExpired() throws Exception {
@@ -163,14 +152,12 @@ public class NodeServerTest {
         Vehicle vehicle = addPoliceVehicle(node, NEAR_KM);
         node.start();
         CallForProposal cfp = new CallForProposal(EMERGENCY_ID, NEIGHBOR_ZONE, EMERGENCY_POSITION, VehicleCategory.POLICE, 1, false);
-        client.post(node.port(), Routes.CALL_FOR_PROPOSAL, cfp.toJson()); // emette una richiesta
-        Await.until(() -> vehicle.getStatus() == VehicleStatus.AVAILABLE, EXPIRY_WAIT_MS, "Reservation expired and vehicle is released"); // dopo EXPIRY_WAIT_MS il veicolo del contractor torna AVAILABLE
+        client.post(node.port(), Routes.CALL_FOR_PROPOSAL, cfp.toJson());
+        Await.until(() -> vehicle.getStatus() == VehicleStatus.AVAILABLE, EXPIRY_WAIT_MS, "Reservation expired and vehicle is released");
         ContractResolution resolution = new ContractResolution(EMERGENCY_ID, VehicleCategory.POLICE, NEIGHBOR_ZONE, List.of(vehicle.getId()));
-        HttpResponse<Buffer> response = client.post(node.port(), Routes.RESOLUTION, resolution.toJson()); // emetta la risposta
+        HttpResponse<Buffer> response = client.post(node.port(), Routes.RESOLUTION, resolution.toJson());
         assertEquals(HTTP_EXPIRED, response.statusCode());
     }
-
-    // Prestiti: nodo come initiator
 
     @Test
     void arrivalOfUnexpectedVehicle_whenNoSlotIsUncovered_isRejectedWithConflict() throws Exception {
@@ -189,21 +176,22 @@ public class NodeServerTest {
         HttpResponse<Buffer> response = client.post(node.port(), Routes.ARRIVED_ON_SCENE, arrivalOf(BORROWED_VEHICLE));
         assertEquals(HTTP_NO_CONTENT, response.statusCode());
     }
+
     @Test
     void invalidReport_isRejectedWithBadRequest_andCreatesNoEmergency() throws Exception {
         TestNode node = createNode();
         node.start();
         JsonObject valid = reportOf(EmergencyType.ASSAULT, EMERGENCY_POSITION, assaultAnswers());
         List<JsonObject> invalidReports = List.of(
-                valid.copy().put("type", "NOT_A_CATEGORY"), // categoria sconosciuta
-                valid.copy().put("lat", 91.0), // latitudine fuori da [-90, 90]
-                without(valid, "lon"), // campo mancante
-                without(valid, "answers"), // risposte mancanti
-                valid.copy().put("answers", new JsonObject().put("peopleInvolved", "LOTS").put("injuries", Answer.NO.name()))); // valore di risposta non ammesso
+                valid.copy().put("type", "NOT_A_CATEGORY"),
+                valid.copy().put("lat", 91.0),
+                without(valid, "lon"),
+                without(valid, "answers"),
+                valid.copy().put("answers", new JsonObject().put("peopleInvolved", "LOTS").put("injuries", Answer.NO.name())));
         for (JsonObject report : invalidReports) {
             assertEquals(HTTP_BAD_REQUEST, client.post(node.port(), Routes.EMERGENCIES, report).statusCode(), "Report not rejected: " + report.encode());
         }
-        assertTrue(ZoneSnapshotFactory.create(node.zoneState()).getJsonArray("emergencies").isEmpty()); // nessuna emergenza creata
+        assertTrue(ZoneSnapshotFactory.create(node.zoneState()).getJsonArray("emergencies").isEmpty());
     }
 
     @Test
@@ -220,5 +208,4 @@ public class NodeServerTest {
     void duplicateThreshold_fire_is500Meters() throws Exception {
         assertDuplicateThreshold(EmergencyType.FIRE, new JsonObject().put("fireType", "BUILDING").put("size", "LARGE").put("dangerToPeopleOrBuildings", "YES"), 0.5);
     }
-
 }

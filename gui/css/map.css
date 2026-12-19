@@ -11,7 +11,6 @@
     color: #25303c;
 }
 
-/* Basi: quadrato con icona della categoria e disponibili/totali */
 .base-icon {
     display: flex;
     align-items: center;
@@ -44,11 +43,7 @@
 .vehicle-icon > span {
     display: grid;
     place-items: center;
-    filter:
-            drop-shadow(2px 0 0 var(--zone-color))
-            drop-shadow(-2px 0 0 var(--zone-color))
-            drop-shadow(0 2px 0 var(--zone-color))
-            drop-shadow(0 -2px 0 var(--zone-color));
+    filter: drop-shadow(2px 0 0 var(--zone-color)) drop-shadow(-2px 0 0 var(--zone-color)) drop-shadow(0 2px 0 var(--zone-color)) drop-shadow(0 -2px 0 var(--zone-color));
 }
 
 .emergency-icon {

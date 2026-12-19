@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// unit tests
+// Unit tests
 public class PowerGridFailureTriageTest {
 
     @Test

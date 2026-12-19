@@ -9,13 +9,12 @@ import io.vertx.core.json.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 
-// contractor -> initiator: veicolo più vicino disponibile, con prenotazione temporanea
-public record ProposalSubmission(EmergencyId emergencyId, VehicleCategory category, ZoneId contractorZoneId, List<VehicleOffer> vehicleOffers, int availableFleetCount) {
+public record ProposalSubmission(EmergencyId emergencyId, VehicleCategory category, ZoneId contractorZoneId,
+                                 List<VehicleOffer> vehicleOffers, int availableFleetCount) {
 
-    // serve ai contractor per inviare una risposta all' initiator
     public JsonObject toJson() {
         JsonArray offersJson = new JsonArray();
-        for (VehicleOffer offer : vehicleOffers) { // aggiunge tutti i veicoli offerti dalla zona adiacente all'interno del json
+        for (VehicleOffer offer : vehicleOffers) {
             offersJson.add(offer.toJson());
         }
         return new JsonObject()
@@ -26,11 +25,10 @@ public record ProposalSubmission(EmergencyId emergencyId, VehicleCategory catego
                 .put("availableFleetCount", availableFleetCount);
     }
 
-    // serve all' initiator per ricevere il messaggio json
     public static ProposalSubmission fromJson(JsonObject json) {
         List<VehicleOffer> vehicleOffers = new ArrayList<>();
         JsonArray offersJson = json.getJsonArray("vehicleOffers");
-        for (int i = 0; i < offersJson.size(); i++) { // prende tutti i veicoli offerti dalla zona adiacente
+        for (int i = 0; i < offersJson.size(); i++) {
             vehicleOffers.add(VehicleOffer.fromJson(offersJson.getJsonObject(i)));
         }
         return new ProposalSubmission(

@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-// unit tests
+// Unit tests
 public class AssaultTriageTest {
 
     private static void assertCategory(TriageResult result, VehicleCategory category, int expectedQuantity) {

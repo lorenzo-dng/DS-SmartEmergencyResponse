@@ -9,13 +9,11 @@ import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 
 import java.sql.*;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// salva lo stato di ogni emergenza aperta
 public class EmergencyRepository {
 
     private final SqliteDatabase database;
@@ -25,11 +23,9 @@ public class EmergencyRepository {
         createTableIfNotExists();
     }
 
-    // crea la tabella nel database SQLite, se non esiste
     private void createTableIfNotExists() {
-        // query sql
         String sql = "CREATE TABLE IF NOT EXISTS emergencies" +
-                "(id TEXT PRIMARY KEY," + // colonna
+                "(id TEXT PRIMARY KEY," +
                 "type TEXT NOT NULL," +
                 "lat REAL NOT NULL," +
                 "lon REAL NOT NULL," +
@@ -37,28 +33,26 @@ public class EmergencyRepository {
                 "severity TEXT," +
                 "status TEXT NOT NULL," +
                 "completed_vehicles TEXT NOT NULL," +
-                "aging_millis INTEGER NOT NULL," + // aging totale al momento del salvataggio
-                "saved_at INTEGER NOT NULL," + // istante del salvataggio dell'aging (serve a recuperare il tempo trascorso durante un crash)
+                "aging_millis INTEGER NOT NULL," +
+                "saved_at INTEGER NOT NULL," +
                 "required_vehicles TEXT NOT NULL," +
                 "assigned_vehicles TEXT NOT NULL," +
                 "borrowed_vehicles TEXT NOT NULL," +
                 "arrivals TEXT NOT NULL)";
-        try (Connection conn = database.open(); // apre la connessione al database
+        try (Connection conn = database.open();
              Statement stmt = conn.createStatement()) {
-            stmt.execute(sql); // crea la tabella
+            stmt.execute(sql);
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to initialize emergency persistence: " + e.getMessage(), e);
         }
     }
 
-    // inserisce o aggiorna un'emergenza
     public void save(Connection conn, Emergency emergency, Map<VehicleId, BorrowedVehicleInfo> borrowedVehicles, Map<VehicleCategory, List<VehicleId>> arrivals) throws SQLException {
-        // query sql
         String sql = "INSERT OR REPLACE INTO emergencies" +
-                "(id, type, lat, lon, zone_id, severity, status, completed_vehicles, aging_millis, saved_at, required_vehicles, assigned_vehicles, borrowed_vehicles, arrivals)" + // colonne
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"; // valori ancora da specificare (segnaposti)
+                "(id, type, lat, lon, zone_id, severity, status, completed_vehicles, aging_millis, saved_at, required_vehicles, assigned_vehicles, borrowed_vehicles, arrivals)" +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, emergency.getId().value()); // riempie il primo segnaposto
+            ps.setString(1, emergency.getId().value());
             ps.setString(2, emergency.getType().name());
             ps.setDouble(3, emergency.getPosition().latitude());
             ps.setDouble(4, emergency.getPosition().longitude());
@@ -70,8 +64,8 @@ public class EmergencyRepository {
             }
             ps.setString(7, emergency.getStatus().name());
             ps.setString(8, assignmentsToJson(emergency.getCompletedVehicles()));
-            ps.setLong(9, emergency.getAgingTime()); // aging totale adesso
-            ps.setLong(10, System.currentTimeMillis()); // istante del salvataggio
+            ps.setLong(9, emergency.getAgingTime());
+            ps.setLong(10, System.currentTimeMillis());
             ps.setString(11, requirementsToJson(emergency.getRequiredVehicles()));
             ps.setString(12, assignmentsToJson(emergency.getAssignedVehicles()));
             ps.setString(13, borrowedToJson(borrowedVehicles));
@@ -80,24 +74,22 @@ public class EmergencyRepository {
         }
     }
 
-    // rimuove l'emergenza quando si chiude
     public void delete(Connection conn, EmergencyId emergencyId) throws SQLException {
-        String sql = "DELETE FROM emergencies WHERE id = ?"; // query sql
+        String sql = "DELETE FROM emergencies WHERE id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, emergencyId.value()); // riempie il primo segnaposto
-            ps.executeUpdate(); // rimuove l'emergenza
+            ps.setString(1, emergencyId.value());
+            ps.executeUpdate();
         }
     }
 
-    // ricarica tutte le emergenze aperte al riavvio del nodo dopo il crash
     public List<EmergencySnapshot> loadAll() {
         List<EmergencySnapshot> snapshots = new ArrayList<>();
-        String sql = "SELECT id, type, lat, lon, zone_id, severity, status, completed_vehicles, aging_millis, saved_at, required_vehicles, assigned_vehicles, borrowed_vehicles, arrivals FROM emergencies"; // query sql
+        String sql = "SELECT id, type, lat, lon, zone_id, severity, status, completed_vehicles, aging_millis, saved_at, required_vehicles, assigned_vehicles, borrowed_vehicles, arrivals FROM emergencies";
         try (Connection conn = database.open();
              Statement stmt = conn.createStatement();
-             ResultSet rs = stmt.executeQuery(sql)) { // esegue la query e restituisce i risultati delle colonne (righe)
-            while (rs.next()) { // per ogni riga (risultato) restituita
-                String severity = rs.getString("severity"); // null se la colonna è vuota
+             ResultSet rs = stmt.executeQuery(sql)) {
+            while (rs.next()) {
+                String severity = rs.getString("severity");
                 Emergency emergency = Emergency.restore(
                         new EmergencyId(rs.getString("id")),
                         EmergencyType.valueOf(rs.getString("type")),
@@ -115,10 +107,8 @@ public class EmergencyRepository {
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to load emergencies: " + e.getMessage(), e);
         }
-        return snapshots; // restituisce la lista di record
+        return snapshots;
     }
-
-    // conversione da oggetti a JSON (scrittura) - in SQL i valori dentro le colonne non possono essere liste o mappe, vanno convertiti in un valore semplice
 
     private static String assignmentsToJson(List<VehicleAssignment> assignments) {
         JsonArray array = new JsonArray();
@@ -167,8 +157,6 @@ public class EmergencyRepository {
         return array;
     }
 
-    // conversione da JSON a oggetti (lettura)
-
     private static List<VehicleRequirement> requirementsFromJson(String json) {
         JsonArray array = new JsonArray(json);
         List<VehicleRequirement> requirements = new ArrayList<>();
@@ -198,7 +186,7 @@ public class EmergencyRepository {
                     VehicleCategory.valueOf(object.getString("category")),
                     new ZoneId(object.getString("contractorZoneId")),
                     object.getBoolean("confirmationAcked", false),
-                    object.getLong("deadlineMillis"), // null se la scadenza non è ancora stata fissata
+                    object.getLong("deadlineMillis"),
                     object.getBoolean("deadlineAcked", false)));
         }
         return borrowedVehicles;

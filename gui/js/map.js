@@ -1,13 +1,11 @@
 'use strict';
 
-// motore della mappa e stato in tempo reale
-
 const POLL_INTERVAL_MS = 500;
-const FETCH_TIMEOUT_MS = 1500; // oltre questo tempo la zona è considerata non raggiungibile
+const FETCH_TIMEOUT_MS = 1500;
 const latestResults = new Map();
 const MIN_ANIMATION_MS = POLL_INTERVAL_MS / 2;
 const MAX_ANIMATION_MS = POLL_INTERVAL_MS * 2;
-const ANIMATION_STRETCH = 1.1; // un po' più lenta dell'intervallo tra i dati: il veicolo non si ferma ad aspettare
+const ANIMATION_STRETCH = 1.1;
 let renderScheduled = false;
 const API_PREFIX = '/api';
 const HTTP_NOT_FOUND = 404;
@@ -39,11 +37,11 @@ const EMERGENCY_ICONS = {
     POWER_GRID_FAILURE: '⚡',
 };
 const map = L.map('map');
-const BASE_PANE_Z_INDEX = 420; // sopra le zone (400)
-const ROUTE_PANE_Z_INDEX = 450; // sopra le basi, sotto veicoli ed emergenze (600)
+const BASE_PANE_Z_INDEX = 420;
+const ROUTE_PANE_Z_INDEX = 450;
 map.createPane('basePane').style.zIndex = BASE_PANE_Z_INDEX;
 map.createPane('routePane').style.zIndex = ROUTE_PANE_Z_INDEX;
-L.tileLayer(OSM_TILES, {maxZoom: 19, attribution: OSM_ATTRIBUTION}).addTo(map); // crea la mappa
+L.tileLayer(OSM_TILES, {maxZoom: 19, attribution: OSM_ATTRIBUTION}).addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
 const emergencyMarkers = new Map();
 const vehicleMarkers = new Map();
@@ -51,7 +49,6 @@ let grid;
 let zoneColors = {};
 let bases = [];
 
-// recupera il contenuto di un file json
 async function loadJson(url) {
     const response = await fetch(url);
     if (!response.ok) {
@@ -60,7 +57,6 @@ async function loadJson(url) {
     return response.json();
 }
 
-// recupera la base per ogni categoria di veicoli in una zona
 function readBases(vehiclesByZone) {
     const result = [];
     for (const [zoneId, categories] of Object.entries(vehiclesByZone)) {
@@ -72,7 +68,6 @@ function readBases(vehiclesByZone) {
     return result;
 }
 
-// disegna tutte le zone nella mappa
 function drawZones() {
     grid.zones.forEach((zone, index) => {
         const color = `hsl(${(index * FULL_CIRCLE_DEGREES) / grid.zones.length}, 70%, 42%)`;
@@ -84,7 +79,6 @@ function drawZones() {
     map.fitBounds([[grid.mapLatMin, grid.mapLonMin], [grid.mapLatMax, grid.mapLonMax]]);
 }
 
-// calcola il rettangolo geografico di una zona
 function zoneBounds(zone) {
     const cellLat = (grid.mapLatMax - grid.mapLatMin) / grid.rows;
     const cellLon = (grid.mapLonMax - grid.mapLonMin) / grid.cols;
@@ -93,7 +87,6 @@ function zoneBounds(zone) {
     return [[south, west], [south + cellLat, west + cellLon]];
 }
 
-// disegna tutte le basi delle zone nella mappa
 function drawBases() {
     for (const base of bases) {
         base.marker = L.marker([base.lat, base.lon], {icon: baseIcon(base, null), pane: 'basePane'}).addTo(map);
@@ -109,16 +102,15 @@ function baseIcon(base, available) {
     });
 }
 
-// disegna una linea tratteggiata dal veicolo alla sua destinazione
 function renderRoutes(vehicles) {
     routeLayer.clearLayers();
     for (const vehicle of vehicles) {
-        const target = vehicle.destination; // null se il veicolo non è in movimento
+        const target = vehicle.destination;
         if (!target) {
             continue;
         }
         const end = isReturningToBase(vehicle) ? routeEndAtBaseEdge(vehicle) : [target.lat, target.lon];
-        if (end) { // null se il veicolo è già dentro l'icona della base
+        if (end) {
             L.polyline([[vehicle.lat, vehicle.lon], end], {
                 color: zoneColors[vehicle.zoneId],
                 weight: ROUTE_WEIGHT,
@@ -134,12 +126,11 @@ function isReturningToBase(vehicle) {
     return vehicle.status === STATUS_AVAILABLE && vehicle.destination !== null;
 }
 
-// calcola il punto in cui la linea incontra il bordo dell'icona della base (null se il veicolo è già dentro l'icona)
 function routeEndAtBaseEdge(vehicle) {
     const base = bases.find((b) => b.zoneId === vehicle.zoneId && b.category === vehicle.category);
     const icon = base?.marker.getElement()?.firstElementChild;
-    if (!icon) { // se l'icona non è stata disegnata
-        return [vehicle.destination.lat, vehicle.destination.lon]; // la linea arriva al centro
+    if (!icon) {
+        return [vehicle.destination.lat, vehicle.destination.lon];
     }
     const {width, height} = icon.getBoundingClientRect();
     const center = map.latLngToContainerPoint([vehicle.destination.lat, vehicle.destination.lon]);
@@ -148,20 +139,18 @@ function routeEndAtBaseEdge(vehicle) {
     const dy = from.y - center.y;
     const scale = Math.min(width / 2 / Math.abs(dx), height / 2 / Math.abs(dy));
     if (scale >= 1) {
-        return null; // il veicolo è dentro l'icona: niente linea
+        return null;
     }
     const edge = map.containerPointToLatLng(L.point(center.x + dx * scale, center.y + dy * scale));
     return [edge.lat, edge.lng];
 }
 
-// ogni zona ha il proprio ciclo: una zona lenta o spenta non rallenta le altre
 async function pollZoneLoop(zone) {
     latestResults.set(zone.id, await fetchSnapshot(zone));
-    scheduleRender(); // si ridisegna quando arrivano i dati, non su un timer separato
+    scheduleRender();
     setTimeout(() => pollZoneLoop(zone), POLL_INTERVAL_MS);
 }
 
-// raggruppa in un solo rendering più arrivi di dati nello stesso frame
 function scheduleRender() {
     if (!renderScheduled) {
         renderScheduled = true;
@@ -172,7 +161,6 @@ function scheduleRender() {
     }
 }
 
-// aggiorna lo stato delle zone (solo quelle per cui c'è connessione con la gui)
 function renderAllZones() {
     try {
         const results = grid.zones.map((zone) => latestResults.get(zone.id) ?? {
@@ -199,7 +187,6 @@ function renderAllZones() {
     }
 }
 
-// recupera lo stato di una zona
 async function fetchSnapshot(zone) {
     try {
         const response = await fetch(`${API_PREFIX}/${zone.id}/snapshot`, {signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)});
@@ -212,7 +199,6 @@ async function fetchSnapshot(zone) {
     }
 }
 
-// mostra lo stato delle zone nell'interfaccia
 function renderNodeStatus(results) {
     const list = document.getElementById('node-status');
     list.replaceChildren(...results.map(({zone, status}) => {
@@ -223,7 +209,6 @@ function renderNodeStatus(results) {
     }));
 }
 
-// mostra le emergenze nella mappa
 function renderEmergencies(emergencies) {
     reconcile(
         emergencyMarkers,
@@ -239,7 +224,6 @@ function renderEmergencies(emergencies) {
 }
 
 
-// aggiorna i marker (veicoli, emergenze o basi)
 function reconcile(markers, items, create, update) {
     const seen = new Set();
     for (const item of items) {
@@ -266,21 +250,18 @@ function emergencyIcon(emergency) {
     });
 }
 
-// testo mostrato passando il cursore sull'emergenza
 function emergencyTooltip(emergency) {
     return emergency.severity;
 }
 
-// mostra i veicoli sulla mappa
 function renderVehicles(vehicles, reachableZones) {
     const {availableAtBase, awayFromBase} = splitByBase(vehicles);
     updateBaseBadges(availableAtBase, reachableZones);
     reconcile(vehicleMarkers, awayFromBase, createVehicleEntry, updateVehicleEntry);
 }
 
-// divide i veicoli tra quelli alla base e quelli fuori base
 function splitByBase(vehicles) {
-    const availableAtBase = new Map(); // chiave della base -> numero di veicoli fermi alla base
+    const availableAtBase = new Map();
     const awayFromBase = [];
     for (const vehicle of vehicles) {
         if (isAtBase(vehicle) || isReservedAtBase(vehicle)) {
@@ -293,33 +274,28 @@ function splitByBase(vehicles) {
     return {availableAtBase, awayFromBase};
 }
 
-// controlla se un veicolo è alla base
 function isAtBase(vehicle) {
     return vehicle.status === STATUS_AVAILABLE && vehicle.destination === null;
 }
 
-// chiave di una base dei veicoli
 function baseKey(zoneId, category) {
     return `${zoneId}|${category}`;
 }
 
-// un veicolo prenotato resta fermo alla base finché la conferma non arriva
 function isReservedAtBase(vehicle) {
     return vehicle.status === STATUS_RESERVED && vehicle.destination === null;
 }
 
-// aggiorna l'etichetta numerica dei veicoli alla base
 function updateBaseBadges(availableAtBase, reachableZones) {
     for (const base of bases) {
-        const available = reachableZones.has(base.zoneId) ? availableAtBase.get(baseKey(base.zoneId, base.category)) ?? 0 : null; // calcola il valore sull'etichetta
-        if (base.shown !== available) { // se il valore mostrato sull'etichetta è diverso da quello calcolato
+        const available = reachableZones.has(base.zoneId) ? availableAtBase.get(baseKey(base.zoneId, base.category)) ?? 0 : null;
+        if (base.shown !== available) {
             base.shown = available;
             base.marker.setIcon(baseIcon(base, available));
         }
     }
 }
 
-// crea un oggetto veicolo con determinate informazioni
 function createVehicleEntry(vehicle) {
     const now = performance.now();
     return {
@@ -342,14 +318,13 @@ function vehicleIcon(vehicle) {
     });
 }
 
-// aggiorna un veicolo sulla mappa (ma non lo sposta) solo se è arrivata una nuova posizione
 function updateVehicleEntry(entry, vehicle) {
     if (vehicle.lat === entry.to.lat && vehicle.lon === entry.to.lon) {
-        return; // nessun dato nuovo: l'animazione in corso prosegue
+        return;
     }
     const now = performance.now();
     const current = entry.marker.getLatLng();
-    const interval = Math.min(MAX_ANIMATION_MS, Math.max(MIN_ANIMATION_MS, now - entry.lastChangeAt)); // intervallo reale tra gli ultimi due aggiornamenti
+    const interval = Math.min(MAX_ANIMATION_MS, Math.max(MIN_ANIMATION_MS, now - entry.lastChangeAt));
     entry.from = {lat: current.lat, lon: current.lng};
     entry.to = {lat: vehicle.lat, lon: vehicle.lon};
     entry.duration = interval * ANIMATION_STRETCH;
@@ -357,7 +332,6 @@ function updateVehicleEntry(entry, vehicle) {
     entry.lastChangeAt = now;
 }
 
-// fa muovere il veicolo sulla mappa ogni 500 ms
 function animate(now) {
     for (const entry of vehicleMarkers.values()) {
         const fraction = Math.min(1, Math.max(0, (now - entry.startedAt) / entry.duration));
@@ -372,7 +346,7 @@ function animate(now) {
 async function start() {
     [grid, bases] = await Promise.all([
         loadJson('grid.json'),
-        loadJson('vehicles.json').then(readBases), // riceve come parametro il risultato di loadJson('vehicles.json')
+        loadJson('vehicles.json').then(readBases),
     ]);
     drawZones();
     drawBases();

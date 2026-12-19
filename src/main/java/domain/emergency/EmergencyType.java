@@ -1,6 +1,7 @@
 package domain.emergency;
 
 public enum EmergencyType {
+
     CARDIAC_ARREST,
     ROAD_ACCIDENT,
     INJURY,

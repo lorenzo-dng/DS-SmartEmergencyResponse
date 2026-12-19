@@ -6,7 +6,6 @@ import io.vertx.core.json.JsonObject;
 import io.vertx.ext.web.client.HttpResponse;
 import io.vertx.ext.web.client.WebClient;
 
-// simula un client HTTP minimale
 public final class HttpNodeClient {
 
     private final WebClient webClient;

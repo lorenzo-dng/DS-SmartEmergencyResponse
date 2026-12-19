@@ -9,7 +9,6 @@ import domain.vehicle.VehicleCategory;
 import java.util.ArrayList;
 import java.util.List;
 
-// classe di valutazione (gravita + veicoli) dell'emergenza
 public class FireTriage {
 
     public static TriageResult evaluate(FireType fireType, FireSize size, Answer dangerToPeopleOrBuildings) {

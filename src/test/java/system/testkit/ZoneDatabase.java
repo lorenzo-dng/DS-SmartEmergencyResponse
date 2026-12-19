@@ -4,21 +4,16 @@ import io.vertx.core.json.JsonArray;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
+import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
-// legge lo stato salvato nel db di un nodo
 public final class ZoneDatabase {
 
-    private static final int ATTEMPTS = 3; // la copia di un db in uso può cogliere una scrittura a metà: in quel caso si riprova
+    private static final int ATTEMPTS = 3;
     private final DockerCompose compose;
     private final Path directory;
+
     @FunctionalInterface
     private interface SnapshotReader<T> {
         T read(Connection connection) throws SQLException;
@@ -29,7 +24,6 @@ public final class ZoneDatabase {
         this.directory = directory;
     }
 
-    // recupera dal db l'id delle emergenze aperte
     public List<String> openEmergencyIds(String zoneId) throws Exception {
         return read(zoneId, connection -> {
             List<String> ids = new ArrayList<>();
@@ -44,12 +38,12 @@ public final class ZoneDatabase {
 
     private <T> T read(String zoneId, SnapshotReader<T> reader) throws Exception {
         SQLException lastFailure = null;
-        for (int attempt = 0; attempt < ATTEMPTS; attempt++) { // riprova fino a 3 volte in caso di errore
-            Path snapshot = directory.resolve(zoneId + ".db"); // crea la cartella in cui copiare il db del container (nodo)
-            Files.deleteIfExists(snapshot); // elimina l'eventuale copia locale precedente
-            compose.copyDatabase(zoneId, snapshot); // genera una copia locale del db del nodo
+        for (int attempt = 0; attempt < ATTEMPTS; attempt++) {
+            Path snapshot = directory.resolve(zoneId + ".db");
+            Files.deleteIfExists(snapshot);
+            compose.copyDatabase(zoneId, snapshot);
             try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + snapshot)) {
-                return reader.read(connection); // esegue la query passata come parametro
+                return reader.read(connection);
             } catch (SQLException e) {
                 lastFailure = e;
             }
@@ -57,7 +51,6 @@ public final class ZoneDatabase {
         throw lastFailure;
     }
 
-    // recupera dal db il numero di veicoli presi in prestito da altre zone per un'emergenza
     public int borrowedVehicleCount(String zoneId, String emergencyId) throws Exception {
         return read(zoneId, connection -> {
             try (PreparedStatement statement = connection.prepareStatement("SELECT borrowed_vehicles FROM emergencies WHERE id = ?")) {

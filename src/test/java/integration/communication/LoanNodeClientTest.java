@@ -23,7 +23,7 @@ import java.util.function.IntUnaryOperator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// integration tests: NodeClient reale verso un server HTTP finto, che risponde con i codici scelti dal test
+// Integration tests
 public class LoanNodeClientTest {
 
     private static final int HTTP_NO_CONTENT = 204;
@@ -35,7 +35,7 @@ public class LoanNodeClientTest {
     private static final int REQUEST_TIMEOUT_MS = 1_000;
     private static final int RETRY_INTERVAL_MS = 50;
     private static final long WAIT_MS = 5_000;
-    private static final long RETRY_OBSERVATION_MS = 10L * RETRY_INTERVAL_MS; // molto più lungo dell'intervallo di ritentativo: se il client ritentasse, avrebbe già inviato altre richieste
+    private static final long RETRY_OBSERVATION_MS = 10L * RETRY_INTERVAL_MS;
     private Vertx vertx;
     private final AtomicInteger requestsReceived = new AtomicInteger();
 
@@ -49,9 +49,8 @@ public class LoanNodeClientTest {
         Await.await(vertx.close());
     }
 
-    // helper methods
+    // Helper methods
 
-    // avvia un server http finto
     private int startServer(IntUnaryOperator statusForRequestNumber) throws Exception {
         int port = FreePort.find();
         Await.await(vertx.createHttpServer().requestHandler(request -> {
@@ -67,20 +66,20 @@ public class LoanNodeClientTest {
 
     @Test
     void serverError_isRetriedUntilTheMessageIsAcknowledged() throws Exception {
-        int port = startServer(requestNumber -> requestNumber == 1 ? HTTP_INTERNAL_ERROR : HTTP_NO_CONTENT); // la prima risposta è un errore del server, la seconda un ack
+        int port = startServer(requestNumber -> requestNumber == 1 ? HTTP_INTERNAL_ERROR : HTTP_NO_CONTENT);
         CountDownLatch acknowledged = new CountDownLatch(1);
-        clientFor(port).notifyCompletion(PEER_ZONE, new InterventionCompleted(EMERGENCY_ID, VEHICLE_ID, VehicleCategory.POLICE), acknowledged::countDown); // il primo tentativo di invio fallisce (riceve HTTP_INTERNAL_ERROR), quindi riprova il secondo (riceve HTTP_NO_CONTENT)
-        assertTrue(acknowledged.await(WAIT_MS, TimeUnit.MILLISECONDS)); // restituisce true se acknowledged raggiunge 0 entro WAIT_MS
+        clientFor(port).notifyCompletion(PEER_ZONE, new InterventionCompleted(EMERGENCY_ID, VEHICLE_ID, VehicleCategory.POLICE), acknowledged::countDown);
+        assertTrue(acknowledged.await(WAIT_MS, TimeUnit.MILLISECONDS));
         assertEquals(2, requestsReceived.get());
     }
 
     @Test
     void clientError_isNotRetried() throws Exception {
-        int port = startServer(requestNumber -> HTTP_CONFLICT); // risposta definitiva: il messaggio viene rifiutato
+        int port = startServer(requestNumber -> HTTP_CONFLICT);
         CountDownLatch rejected = new CountDownLatch(1);
-        clientFor(port).notifyArrival(PEER_ZONE, new ArrivedOnScene(EMERGENCY_ID, VEHICLE_ID, VehicleCategory.POLICE, PEER_ZONE), rejected::countDown); // il primo tentativo di invio fallisce (riceve HTTP_CONFLICT) e non si prosegue
+        clientFor(port).notifyArrival(PEER_ZONE, new ArrivedOnScene(EMERGENCY_ID, VEHICLE_ID, VehicleCategory.POLICE, PEER_ZONE), rejected::countDown);
         assertTrue(rejected.await(WAIT_MS, TimeUnit.MILLISECONDS));
-        Thread.sleep(RETRY_OBSERVATION_MS); // da il tempo al client di inviare eventualmente altre richieste: dovrebbe accadere che il client non invii altre richieste
+        Thread.sleep(RETRY_OBSERVATION_MS);
         assertEquals(1, requestsReceived.get());
     }
 }

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// unit tests
+// Unit tests
 public class VehicleTest {
 
     private static final Position BASE_POSITION = new Position(44.5, 12.5);
@@ -36,7 +36,7 @@ public class VehicleTest {
 
     @Test
     void availableVehicleWithDestination_isReturningToBase_soItIsTravellingAndNotAtBase() {
-        vehicle.setDestination(BASE_POSITION); // dopo l'intervento: libero, ma ancora in viaggio verso la base
+        vehicle.setDestination(BASE_POSITION);
         assertTrue(vehicle.isTravelling());
         assertFalse(vehicle.isAtBase());
     }
@@ -44,7 +44,7 @@ public class VehicleTest {
     @Test
     void vehicleBackAtBase_afterClearingDestination_isAtBaseAgain() {
         vehicle.setDestination(BASE_POSITION);
-        vehicle.setDestination(null); // arrivato alla base
+        vehicle.setDestination(null);
         assertTrue(vehicle.isAtBase());
         assertFalse(vehicle.isTravelling());
     }

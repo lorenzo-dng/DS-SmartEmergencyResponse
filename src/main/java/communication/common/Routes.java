@@ -1,6 +1,5 @@
 package communication.common;
 
-// rotte
 public final class Routes {
 
     public static final String HEALTH = "/health";

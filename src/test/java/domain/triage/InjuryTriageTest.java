@@ -9,10 +9,8 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// unit tests
+// Unit tests
 public class InjuryTriageTest {
-
-    // LOW_RISK
 
     @Test
     void lowRisk_unconscious_isHighSeverity() {
@@ -49,8 +47,6 @@ public class InjuryTriageTest {
         TriageResult result = InjuryTriage.evaluate(BodyPartCategory.LOW_RISK, Answer.YES, Answer.YES, Answer.NO);
         assertEquals(Severity.LOW, result.severity());
     }
-
-    // HIGH_RISK
 
     @Test
     void highRisk_unconscious_isHighSeverity() {

@@ -2,7 +2,6 @@ package node.config;
 
 import domain.zone.ZoneId;
 
-// record che preleva dal docker-compose le informazioni riguardanti la posizione della griglia sulla mappa e la posizione in griglia della zona
 public record NodeConfig(int zoneRow, int zoneCol, int gridRows, int gridCols, double mapLatMin, double mapLatMax,
                          double mapLonMin, double mapLonMax, int httpPort, double timeScale, String vehiclesConfigPath,
                          String dbPath, int neighborTimeoutMs, int reservationTimeoutMs,
@@ -15,21 +14,21 @@ public record NodeConfig(int zoneRow, int zoneCol, int gridRows, int gridCols, d
 
     public static NodeConfig fromEnvironment() {
         return new NodeConfig(
-                parseIntEnv("ZONE_ROW"), // riga della zona nella griglia
-                parseIntEnv("ZONE_COL"), // colonna della zona nella griglia
-                parseIntEnv("GRID_ROWS"), // righe della griglia
-                parseIntEnv("GRID_COLS"), // colonne della griglia
-                parseDoubleEnv("MAP_LAT_MIN"), // latitudine minima dell'intera mappa (bordo sud)
-                parseDoubleEnv("MAP_LAT_MAX"), // latitudine massima dell'intera mappa (bordo nord)
-                parseDoubleEnv("MAP_LON_MIN"), // longitudine minima dell'intera mappa (bordo ovest)
-                parseDoubleEnv("MAP_LON_MAX"), // longitudine massima dell'intera mappa (bordo est)
-                parseIntEnv("HTTP_PORT"), // porta su cui il nodo è in ascolto
+                parseIntEnv("ZONE_ROW"),
+                parseIntEnv("ZONE_COL"),
+                parseIntEnv("GRID_ROWS"),
+                parseIntEnv("GRID_COLS"),
+                parseDoubleEnv("MAP_LAT_MIN"),
+                parseDoubleEnv("MAP_LAT_MAX"),
+                parseDoubleEnv("MAP_LON_MIN"),
+                parseDoubleEnv("MAP_LON_MAX"),
+                parseIntEnv("HTTP_PORT"),
                 parseDoubleEnvOrDefault("TIME_SCALE", DEFAULT_TIME_SCALE),
-                parseStringEnv("VEHICLES_CONFIG_PATH"), // percorso di configurazione dei veicoli
-                parseStringEnv("DB_PATH"), // percorso del db del nodo (prestiti, veicoli, emergenze)
-                parseIntEnvOrDefault("NEIGHBOR_TIMEOUT_MS", DEFAULT_NEIGHBOR_TIMEOUT_MS), // timeout (ms) per le richieste HTTP verso i nodi vicini
-                parseIntEnvOrDefault("RESERVATION_TIMEOUT_MS", DEFAULT_RESERVATION_TIMEOUT_MS), // timeout (ms) per l'attesa della prenotazione del veicolo, dopo il quale il veicolo torna libero
-                parseIntEnvOrDefault("LOAN_RETRY_INTERVAL_MS", DEFAULT_LOAN_RETRY_INTERVAL_MS) // intervallo tra i tentativi di invio delle notifiche di arrivo, scadenza e completamento dei prestiti
+                parseStringEnv("VEHICLES_CONFIG_PATH"),
+                parseStringEnv("DB_PATH"),
+                parseIntEnvOrDefault("NEIGHBOR_TIMEOUT_MS", DEFAULT_NEIGHBOR_TIMEOUT_MS),
+                parseIntEnvOrDefault("RESERVATION_TIMEOUT_MS", DEFAULT_RESERVATION_TIMEOUT_MS),
+                parseIntEnvOrDefault("LOAN_RETRY_INTERVAL_MS", DEFAULT_LOAN_RETRY_INTERVAL_MS)
         );
     }
 
@@ -67,7 +66,6 @@ public record NodeConfig(int zoneRow, int zoneCol, int gridRows, int gridCols, d
         return value != null ? Double.parseDouble(value) : defaultValue;
     }
 
-    // calcola l'indirizzo di rete di un'altra zona (per comunicare con essa), dato che viene utilizzata un'unica porta per tutte le zone (id zona + port)
     public String addressFor(ZoneId zoneId) {
         return zoneId.value() + ":" + httpPort;
     }

@@ -23,14 +23,14 @@ import static integration.testkit.Positions.kmNorthOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// integration tests
+// Integration tests
 public class LocalAssignmentTest {
 
     private static final Position EMERGENCY_POSITION = new Position(44.5, 12.5);
     private static final double NEAR_KM = 2.0;
     private static final double MODERATE_KM = 3.0;
     private static final double FAR_KM = 5.0;
-    private static final double BEYOND_TOO_FAR_KM = 12.0; // distanza troppo lontana del veicolo locale dall'emergenza
+    private static final double BEYOND_TOO_FAR_KM = 12.0;
     private static final double ABOUT_TO_ARRIVE_KM = 1.0;
 
     @TempDir
@@ -44,28 +44,24 @@ public class LocalAssignmentTest {
         localAssignment = new LocalAssignment(zoneState);
     }
 
-    // helper methods
+    // Helper methods
 
-    // registra un'emergenza che richiede un veicolo della polizia
     private Emergency createOpenEmergency(String id, Severity severity, Position position) {
         return EmergencyFactory.createOpenEmergency(zoneState, new EmergencyId(id), severity, position, 1);
     }
 
-    // crea un veicolo di una categoria qualsiasi
     private Vehicle createVehicle(String id, VehicleCategory category, Position position) {
         Vehicle vehicle = new Vehicle(new VehicleId(id), category, position);
         zoneState.addVehicle(vehicle);
         return vehicle;
     }
 
-    // porta il veicolo in viaggio verso l'emergenza, come se la fase 1 lo avesse già assegnato
     private void sendEnRoute(Vehicle vehicle, Emergency emergency) {
         vehicle.setStatus(VehicleStatus.EN_ROUTE);
         vehicle.setDestination(emergency.getPosition());
         emergency.addAssignedVehicle(VehicleAssignment.of(vehicle));
     }
 
-    // registra un'emergenza HIGH che richiede un veicolo della polizia e un'ambulanza
     private Emergency createOpenEmergencyNeedingPoliceAndAmbulance() {
         Emergency emergency = new Emergency(new EmergencyId("e-1"), EmergencyType.ASSAULT, EMERGENCY_POSITION, ZoneStateFactory.ZONE_ID);
         emergency.setSeverity(Severity.HIGH);
@@ -73,8 +69,6 @@ public class LocalAssignmentTest {
         zoneState.addEmergency(emergency);
         return emergency;
     }
-
-    // fase 1: assegnazione dei veicoli liberi
 
     @Test
     void emergencyNeedingTwoCategories_eachSlotIsCoveredByAVehicleOfThatCategory() {
@@ -118,11 +112,9 @@ public class LocalAssignmentTest {
         List<VehicleCategory> uncovered = localAssignment.handleEmergency(emergency);
         assertEquals(VehicleStatus.RESERVED, vehicle.getStatus());
         assertTrue(emergency.getAssignedVehicles().isEmpty());
-        assertEquals(List.of(VehicleCategory.POLICE), uncovered); // in attesa dell'esito della fase 3
+        assertEquals(List.of(VehicleCategory.POLICE), uncovered);
         assertEquals(1, localAssignment.backupCount(emergency.getId(), VehicleCategory.POLICE));
     }
-
-    // fase 2: dirottamento dei veicoli in viaggio
 
     @Test
     void enRouteVehicle_isDivertedToMoreSevereEmergency() {

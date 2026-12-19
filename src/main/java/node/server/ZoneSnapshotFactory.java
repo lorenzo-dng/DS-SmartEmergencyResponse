@@ -7,18 +7,16 @@ import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import node.zone.ZoneState;
 
-// costruisce lo stato corrente delle zone per la gui
 public final class ZoneSnapshotFactory {
 
-    // crea un oggetto json contenente lo stato di una zona
     public static JsonObject create(ZoneState zoneState) {
         JsonArray vehicles = new JsonArray();
         for (Vehicle vehicle : zoneState.getVehicles()) {
-            vehicles.add(vehicleJson(vehicle));  // veicoli
+            vehicles.add(vehicleJson(vehicle));
         }
         JsonArray emergencies = new JsonArray();
         for (Emergency emergency : zoneState.getOpenEmergencies()) {
-            emergencies.add(emergencyJson(emergency)); // emergenze aperte (quelle chiuse vengono eliminate)
+            emergencies.add(emergencyJson(emergency));
         }
         return new JsonObject().put("vehicles", vehicles).put("emergencies", emergencies);
     }
@@ -34,7 +32,6 @@ public final class ZoneSnapshotFactory {
                 .put("destination", destinationJson(vehicle.getDestination()));
     }
 
-    // genera un oggetto json con la destinazione di un veicolo
     private static JsonObject destinationJson(Position destination) {
         if (destination == null) {
             return null;
@@ -49,7 +46,7 @@ public final class ZoneSnapshotFactory {
                 .put("type", emergency.getType().name())
                 .put("lat", position.latitude())
                 .put("lon", position.longitude())
-                .put("severity", emergency.getEffectiveSeverity().name()) // gravità effettiva (con l'aging), non quella dichiarata dal triage
+                .put("severity", emergency.getEffectiveSeverity().name())
                 .put("status", emergency.getStatus().name());
     }
 }

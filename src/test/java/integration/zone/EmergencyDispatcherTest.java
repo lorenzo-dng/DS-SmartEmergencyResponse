@@ -32,7 +32,7 @@ import static integration.testkit.Positions.kmNorthOf;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// integration tests
+// Integration tests
 public class EmergencyDispatcherTest {
 
     private static final Position EMERGENCY_POSITION = new Position(44.5, 12.5);
@@ -42,9 +42,9 @@ public class EmergencyDispatcherTest {
     private static final Set<ZoneId> NEIGHBORS = Set.of(ZONE_A, ZONE_B);
     private static final VehicleId OFFERED_BY_A = new VehicleId("offered-a");
     private static final VehicleId OFFERED_BY_B = new VehicleId("offered-b");
-    private static final double CLOSE_OFFER_KM = 3.0; // distanza dell'offerta più vicina dall'emergenza
-    private static final double DISTANT_OFFER_KM = 5.0; // distanza dell'offerta più lontana dall'emergenza
-    private static final double BEYOND_TOO_FAR_KM = 12.0; // distanza troppo lontana del veicolo locale dall'emergenza
+    private static final double CLOSE_OFFER_KM = 3.0;
+    private static final double DISTANT_OFFER_KM = 5.0;
+    private static final double BEYOND_TOO_FAR_KM = 12.0;
     private static final int OFFERED_FLEET_COUNT = 1;
     private static final double NEAR_LOCAL_KM = 1.0;
 
@@ -59,8 +59,8 @@ public class EmergencyDispatcherTest {
 
     @BeforeEach
     void setUp() {
-        dbFile = tempDir.resolve("node.db"); // cartella temporanea creata automaticamente
-        vertx = Vertx.vertx(); // serve solo al costruttore del client finto
+        dbFile = tempDir.resolve("node.db");
+        vertx = Vertx.vertx();
         zoneState = ZoneStateFactory.createZone(dbFile);
         LocalAssignment localAssignment = new LocalAssignment(zoneState);
         client = new FakeContractNetNodeClient(vertx);
@@ -73,9 +73,8 @@ public class EmergencyDispatcherTest {
         Await.await(vertx.close());
     }
 
-    // helper methods
+    // Helper methods
 
-    // registra un'emergenza HIGH che richiede un certo numero di veicoli della polizia
     private Emergency createOpenEmergency(int policeQuantity) {
         Emergency emergency = new Emergency(EMERGENCY_ID, EmergencyType.ASSAULT, EMERGENCY_POSITION, ZoneStateFactory.ZONE_ID);
         emergency.setSeverity(Severity.HIGH);
@@ -84,25 +83,20 @@ public class EmergencyDispatcherTest {
         return emergency;
     }
 
-    // offerta di un veicolo
     private ProposalSubmission offer(ZoneId contractor, VehicleId vehicleId, double distanceKm) {
         return new ProposalSubmission(EMERGENCY_ID, VehicleCategory.POLICE, contractor, List.of(new VehicleOffer(vehicleId, distanceKm)), OFFERED_FLEET_COUNT);
     }
 
-    // veicolo locale troppo lontano per un'emergenza HIGH: la fase 1 lo tiene come backup
     private Vehicle localVehicleBeyondTooFar() {
         Vehicle vehicle = new Vehicle(new VehicleId("local"), VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, BEYOND_TOO_FAR_KM));
         zoneState.addVehicle(vehicle);
         return vehicle;
     }
 
-    // registra un veicolo preso in prestito da un contractor e lo assegna all'emergenza
     private void borrow(Emergency emergency, VehicleId vehicleId, ZoneId contractor) {
         zoneState.addBorrowedVehicle(vehicleId, emergency.getId(), VehicleCategory.POLICE, contractor);
         emergency.addAssignedVehicle(Assignments.police(vehicleId));
     }
-
-    // fase 3: scelta delle offerte
 
     @Test
     void closestOffer_isConfirmed_otherContractorReceivesEmptyConfirmation() throws Exception {
@@ -111,27 +105,25 @@ public class EmergencyDispatcherTest {
         Await.await(dispatcher.dispatch(emergency));
         assertEquals(List.of(Assignments.police(OFFERED_BY_A)), emergency.getAssignedVehicles());
         assertEquals(List.of(OFFERED_BY_A), client.resolutions().get(ZONE_A).confirmedVehicleIds());
-        assertEquals(List.of(), client.resolutions().get(ZONE_B).confirmedVehicleIds()); // a zone B viene inviata una lista vuota perchè il veicolo è stato preso dalla zona A
+        assertEquals(List.of(), client.resolutions().get(ZONE_B).confirmedVehicleIds());
     }
 
     @Test
     void failedConfirmation_withdrawsVehicle_andSlotBecomesUncoveredAgain() throws Exception {
         Emergency emergency = createOpenEmergency(1);
         client.respondWith(offer(ZONE_A, OFFERED_BY_A, CLOSE_OFFER_KM));
-        client.failResolutionsTo(ZONE_A); // il contractor è irraggiungibile: l'initiator ritira il veicolo
+        client.failResolutionsTo(ZONE_A);
         Await.await(dispatcher.dispatch(emergency));
         assertTrue(emergency.getAssignedVehicles().isEmpty());
         assertTrue(zoneState.getBorrowedVehicles().isEmpty());
         assertEquals(1, zoneState.missingCount(emergency, VehicleCategory.POLICE));
     }
 
-    // fase 3: veicoli di backup
-
     @Test
     void noOffers_activatesLocalBackup() throws Exception {
         Emergency emergency = createOpenEmergency(1);
         Vehicle backup = localVehicleBeyondTooFar();
-        client.respondWith(); // nessun vicino ha veicoli da offrire
+        client.respondWith();
         Await.await(dispatcher.dispatch(emergency));
         assertEquals(VehicleStatus.EN_ROUTE, backup.getStatus());
         assertEquals(List.of(VehicleAssignment.of(backup)), emergency.getAssignedVehicles());
@@ -147,16 +139,14 @@ public class EmergencyDispatcherTest {
         assertEquals(List.of(Assignments.police(OFFERED_BY_A)), emergency.getAssignedVehicles());
     }
 
-    // recovery after crash
-
     @Test
     void afterRestart_onlyUnacknowledgedConfirmationsAreResent() {
         Emergency emergency = createOpenEmergency(2);
         borrow(emergency, OFFERED_BY_A, ZONE_A);
         borrow(emergency, OFFERED_BY_B, ZONE_B);
-        zoneState.markConfirmationAcked(EMERGENCY_ID, List.of(OFFERED_BY_A)); // l'ack è arrivato solo per il veicolo della zona A (lo stato viene salvato nel db)
-        ZoneState restarted = ZoneStateFactory.createZone(dbFile); // simula il riavvio del nodo
-        restarted.restoreEmergencies(); // ripopola le mappe del nodo
+        zoneState.markConfirmationAcked(EMERGENCY_ID, List.of(OFFERED_BY_A));
+        ZoneState restarted = ZoneStateFactory.createZone(dbFile);
+        restarted.restoreEmergencies();
         new EmergencyDispatcher(restarted, new LocalAssignment(restarted), crossZoneAssignment).resendUnconfirmedResolutions();
         assertEquals(Set.of(ZONE_B), client.resolutions().keySet());
         assertEquals(List.of(OFFERED_BY_B), client.resolutions().get(ZONE_B).confirmedVehicleIds());
@@ -165,7 +155,7 @@ public class EmergencyDispatcherTest {
     @Test
     void afterRestart_uncoveredEmergencyIsRedispatchedToLocalVehicle() {
         createOpenEmergency(1);
-        ZoneState restarted = ZoneStateFactory.createZone(dbFile); // simula il riavvio del nodo
+        ZoneState restarted = ZoneStateFactory.createZone(dbFile);
         Vehicle police = new Vehicle(new VehicleId("local"), VehicleCategory.POLICE, kmNorthOf(EMERGENCY_POSITION, NEAR_LOCAL_KM));
         restarted.addVehicle(police);
         restarted.restoreEmergencies();
@@ -184,7 +174,7 @@ public class EmergencyDispatcherTest {
         restarted.addVehicle(police);
         restarted.restoreEmergencies();
         new EmergencyDispatcher(restarted, new LocalAssignment(restarted), crossZoneAssignment).redispatchUncoveredEmergencies();
-        assertEquals(VehicleStatus.AVAILABLE, police.getStatus()); // il veicolo locale non viene usato
+        assertEquals(VehicleStatus.AVAILABLE, police.getStatus());
         assertEquals(List.of(Assignments.police(OFFERED_BY_A)), restarted.getEmergency(EMERGENCY_ID).orElseThrow().getAssignedVehicles());
     }
 }

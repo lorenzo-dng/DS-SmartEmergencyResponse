@@ -1,6 +1,5 @@
 package domain.common;
 
-//for static position
 public record Position(double latitude, double longitude) {
 
     public Position {

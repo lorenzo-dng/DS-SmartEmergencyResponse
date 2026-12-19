@@ -23,7 +23,7 @@ import java.util.Optional;
 import static integration.testkit.Assignments.police;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// integration tests
+// Integration tests
 public class ZoneStateArrivalTest {
 
     private static final Position EMERGENCY_POSITION = new Position(44.5, 12.5);
@@ -31,7 +31,7 @@ public class ZoneStateArrivalTest {
     private static final ZoneId CONTRACTOR = ZoneGridFactory.zoneIdOf(0, 1);
     private static final VehicleId EXPECTED_VEHICLE = new VehicleId("expected");
     private static final VehicleId UNEXPECTED_VEHICLE = new VehicleId("unexpected");
-    private static final long ARBITRARY_DEADLINE_MS = 100L; // istante arbitrario di completamento dell'intervento
+    private static final long ARBITRARY_DEADLINE_MS = 100L;
 
     @TempDir
     Path tempDir;
@@ -42,9 +42,8 @@ public class ZoneStateArrivalTest {
         zoneState = ZoneStateFactory.createZone(tempDir.resolve("node.db"));
     }
 
-    // helper methods
+    // Helper methods
 
-    // registra un'emergenza HIGH che richiede un veicolo della polizia
     private Emergency createOpenEmergency() {
         return EmergencyFactory.createOpenEmergency(zoneState, EMERGENCY_ID, Severity.HIGH, EMERGENCY_POSITION, 1);
     }
@@ -73,8 +72,8 @@ public class ZoneStateArrivalTest {
         zoneState.addBorrowedVehicle(EXPECTED_VEHICLE, EMERGENCY_ID, VehicleCategory.POLICE, CONTRACTOR);
         emergency.addAssignedVehicle(police(EXPECTED_VEHICLE));
         List<VehicleId> arrived = zoneState.registerArrivalOnScene(EMERGENCY_ID, VehicleCategory.POLICE, EXPECTED_VEHICLE);
-        zoneState.saveOnSceneGroupCompletion(emergency, VehicleCategory.POLICE, arrived, ARBITRARY_DEADLINE_MS, vehicleId -> null); // il primo arrivo ha già fissato la scadenza
-        ArrivalOutcome outcome = zoneState.admitArrival(emergency, EXPECTED_VEHICLE, VehicleCategory.POLICE, CONTRACTOR); // il contractor non ha ricevuto l'ack e notifica di nuovo l'arrivo
+        zoneState.saveOnSceneGroupCompletion(emergency, VehicleCategory.POLICE, arrived, ARBITRARY_DEADLINE_MS, vehicleId -> null);
+        ArrivalOutcome outcome = zoneState.admitArrival(emergency, EXPECTED_VEHICLE, VehicleCategory.POLICE, CONTRACTOR);
         assertEquals(ArrivalOutcome.ALREADY_REGISTERED, outcome);
     }
 }

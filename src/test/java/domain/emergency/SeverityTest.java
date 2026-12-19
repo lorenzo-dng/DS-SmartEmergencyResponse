@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// unit tests
+// Unit tests
 public class SeverityTest {
 
     private static final long MINUTE_MS = 60_000L;

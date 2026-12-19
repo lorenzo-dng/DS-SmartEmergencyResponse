@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
-// unit tests
+// Unit tests
 public class FireTriageTest {
 
     private static void assertCategory(TriageResult result, VehicleCategory category, int expectedQuantity) {
@@ -28,8 +28,6 @@ public class FireTriageTest {
         boolean present = result.vehiclesNeeded().stream().anyMatch(v -> v.category() == category);
         assertFalse(present, "Categoria " + category + " non dovrebbe essere presente");
     }
-
-    // BUILDING / OTHER / DONT_KNOW
 
     @Test
     void building_dangerYes_containedSize() {
@@ -122,8 +120,6 @@ public class FireTriageTest {
         assertCategory(result, VehicleCategory.FIRE_SERVICE, 1);
         assertCategory(result, VehicleCategory.POLICE, 1);
     }
-
-    // WILDFIRE
 
     @Test
     void wildfire_dangerYes_largeSize_hasHelicopterAndAmbulance() {
